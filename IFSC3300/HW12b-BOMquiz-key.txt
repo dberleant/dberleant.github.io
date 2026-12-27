@@ -1,1 +1,13 @@
-af
+Answer key etc.:
+
+     If student edits the score, uses MutationObserver object to catch changes to the final screen made to the code in the browser that modifies the correct screen, and if it catches something it changes the screen from saying "Complete" to "complete". 
+     
+    If they change "complete" back to "Complete" or anything else, it adds an extra space to be:
+    
+Quiz  Complete!            
+
+instead of
+
+Quiz Complete!
+
+Supposedly (I didn't check but Claude claims it did)
