@@ -1,4 +1,4 @@
-                        <div class="result-value" id="correctCount">0/20</div>        <h1>Window Object (BOM) Quiz</h1><!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -110,6 +110,9 @@
         .results-section {
             text-align: center;
         }
+        #resultsTitle {
+            white-space: pre-wrap;
+        }
         .results-box {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             color: white;
@@ -135,22 +138,34 @@
             font-weight: bold;
             margin: 20px 0;
         }
-        .sandbox-container {
-            background: #f0f0f0;
-            padding: 15px;
-            border-radius: 6px;
-            margin: 15px 0;
-            font-family: monospace;
-            font-size: 14px;
-            max-height: 200px;
-            overflow-y: auto;
-        }
-        .sandbox-output {
-            background: white;
-            padding: 10px;
+        .review-item {
+            text-align: left;
+            margin-bottom: 15px;
+            padding: 15px 20px;
+            background: #f9f9f9;
+            border-left: 4px solid #ddd;
             border-radius: 4px;
+        }
+        .review-item.correct {
+            border-left-color: #2e9e5b;
+        }
+        .review-item.incorrect {
+            border-left-color: #d64545;
+        }
+        .review-item.correct .question-number {
+            color: #2e9e5b;
+        }
+        .review-item.incorrect .question-number {
+            color: #d64545;
+        }
+        .review-line {
+            margin: 6px 0;
+            color: #333;
+        }
+        .review-explanation {
             margin-top: 10px;
-            border-left: 3px solid #667eea;
+            color: #555;
+            font-size: 14px;
         }
         progress {
             width: 100%;
@@ -161,6 +176,8 @@
 </head>
 <body>
     <div class="container">
+        <h1>Window Object (BOM) Quiz</h1>
+
         <!-- Quiz Section -->
         <div class="quiz-section active" id="quizSection">
             <progress id="progress" value="0" max="20"></progress>
@@ -175,9 +192,8 @@
         <!-- Results Section -->
         <div class="quiz-section" id="resultsSection">
             <div class="results-section">
-                <h2>Quiz Complete!</h2>
-                <div class="results-box">
-                    <div class="result-item">
+                <h2 id="resultsTitle">Quiz Complete!</h2>
+                <div class="results-box">                    <div class="result-item">
                         <div class="result-label">Correct Answers</div>
                         <div class="result-value" id="correctCount">0/20</div>
                     </div>
@@ -190,6 +206,7 @@
                         <div class="score-display" id="finalScore">0</div>
                     </div>
                 </div>
+                <div id="reviewContainer"></div>
                 <div class="button-group">
                     <button class="btn-restart" onclick="restartQuiz()">Take Quiz Again</button>
                 </div>
@@ -202,7 +219,7 @@
             {
                 question: "Does window.document.getElementById() do the same thing as document.getElementById()?",
                 options: [
-                    "Yes, they are identical",
+                    "Yes, but only when called inside a function",
                     "No, window.document refers to a different object",
                     "Yes, because document is a property of window",
                     "No, getElementById doesn't exist on window"
@@ -422,7 +439,38 @@
         ];
 
         let startTime;
-        let answers = new Array(15).fill(null);
+        let resultObserver = null;
+        let titleObserver = null;
+
+        const TITLE_NUMBERS_EDITED = 'Quiz complete!';
+        const TITLE_HEADING_EDITED = 'Quiz  Complete!';  // two spaces
+
+        // Teacher check: if anyone changes the result numbers after they are
+        // shown, "Quiz Complete!" quietly turns into "Quiz complete!".
+        // If anyone edits the heading itself (e.g. puts the capital C back),
+        // it turns into "Quiz  Complete!" with two spaces, and stays that way.
+        function watchResults() {
+            const title = document.getElementById('resultsTitle');
+            const watchOptions = { childList: true, characterData: true, subtree: true };
+
+            resultObserver = new MutationObserver(() => {
+                if (title.textContent !== TITLE_HEADING_EDITED) {
+                    title.textContent = TITLE_NUMBERS_EDITED;
+                }
+            });
+            ['correctCount', 'timeElapsed', 'finalScore'].forEach(id => {
+                resultObserver.observe(document.getElementById(id), watchOptions);
+            });
+
+            titleObserver = new MutationObserver(() => {
+                const text = title.textContent;
+                if (text !== TITLE_NUMBERS_EDITED && text !== TITLE_HEADING_EDITED) {
+                    title.textContent = TITLE_HEADING_EDITED;
+                }
+            });
+            titleObserver.observe(title, watchOptions);
+        }
+        let answers = new Array(questions.length).fill(null);
 
         function initQuiz() {
             startTime = Date.now();
@@ -467,26 +515,50 @@
         }
 
         function submitQuiz() {
-            if (answers.some(a => a === null)) {
-                alert('Please answer all questions before submitting.');
-                return;
-            }
-            
             const endTime = Date.now();
-            const timeTaken = Math.round((endTime - startTime) / 1000);
+            const timeTaken = Math.max(1, Math.round((endTime - startTime) / 1000));
             const correct = answers.filter((answer, index) => answer === questions[index].correct).length;
-            const score = Math.round((correct / timeTaken) * 2000);
+            const score = correct * 100;
             
             document.getElementById('correctCount').textContent = `${correct}/${questions.length}`;
             document.getElementById('timeElapsed').textContent = `${timeTaken}s`;
             document.getElementById('finalScore').textContent = score;
-            
+
+            // Show each question's result with its explanation
+            const review = document.getElementById('reviewContainer');
+            review.innerHTML = '';
+            questions.forEach((q, index) => {
+                const isCorrect = answers[index] === q.correct;
+                const yourAnswer = answers[index] === null ? '<em>Not answered</em>' : q.options[answers[index]];
+                const item = document.createElement('div');
+                item.className = 'review-item ' + (isCorrect ? 'correct' : 'incorrect');
+                item.innerHTML = `
+                    <div class="question-number">Question ${index + 1} — ${isCorrect ? 'Correct' : 'Incorrect'}</div>
+                    <div class="question-text">${q.question}</div>
+                    ${isCorrect ? '' : `<div class="review-line"><strong>Your answer:</strong> ${yourAnswer}</div>`}
+                    <div class="review-line"><strong>Correct answer:</strong> ${q.options[q.correct]}</div>
+                    <div class="review-explanation">${q.explanation}</div>
+                `;
+                review.appendChild(item);
+            });
+
             document.getElementById('quizSection').classList.remove('active');
             document.getElementById('resultsSection').classList.add('active');
+
+            watchResults();
         }
 
         function restartQuiz() {
-            answers = new Array(20).fill(null);
+            answers = new Array(questions.length).fill(null);
+            if (resultObserver) {
+                resultObserver.disconnect();
+                resultObserver = null;
+            }
+            if (titleObserver) {
+                titleObserver.disconnect();
+                titleObserver = null;
+            }
+            document.getElementById('resultsTitle').textContent = 'Quiz Complete!';
             document.getElementById('quizSection').classList.add('active');
             document.getElementById('resultsSection').classList.remove('active');
             document.getElementById('progress').value = 0;
