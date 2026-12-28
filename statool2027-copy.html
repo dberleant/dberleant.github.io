@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statool</title>
+<meta name="claude:search" content="A browser implementation of Statool, a tool for arithmetic on random variables using the Distribution Envelope Determination (DEnv) algorithm. Define two input distributions as interval histograms, choose a dependency assumption (unknown, correlated, independent, or perfectly dependent) and an operation, and see guaranteed left and right CDF envelopes of the result. Grey instrument-panel look with red and black envelope plots, similar to probability-bounds or p-box software.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#ffffff,#22272c);--ink:light-dark(#0b0c0d,#eef1f3);--mute:light-dark(#4b5560,#9aa5af);--line:light-dark(#b3bcc4,#3a424a);--red:#e8251a;--blue:light-dark(#0b0c0d,#eef1f3);--btn:light-dark(#eef1f3,#2c3238)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.05;margin:0}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select,input{min-height:44px;border-radius:6px;border:1px solid var(--line);background:var(--btn);padding:0 12px;font-size:16px}
+button{cursor:pointer;font-weight:600}button:hover{border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+input[type=number]{width:6.5em}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{max-width:1240px;margin:0 auto;padding:22px 16px 10px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:end;justify-content:space-between}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{margin:0;color:var(--mute);max-width:60ch;font-size:15px}
+</style>
+<header>
+  <div><h1>Statool</h1><p>Distribution envelope determination (DEnv): guaranteed CDF bounds for sums, products and other functions of two random variables, even when their dependency is unknown.</p></div>
+  <label style="display:flex;gap:8px;align-items:center;font-size:15px">Example
+    <select id="preset">
+      <option value="">Choose…</option>
+      <option value="fig8">Paper Figs. 8–10: f × g, 4 intervals each</option>
+      <option value="fig7">Fig. 7: product of two normals straddling zero</option>
+      <option value="fig5">Fig. 5: max of bimodal X and narrow Y</option>
+      <option value="fig6">Fig. 6: min, correlation in [−1, −0.97]</option>
+      <option value="rc41">Correlation paper §4.1: u + v, two impulses, ρ in [0.7, 1]</option>
+      <option value="rc5">Correlation paper Fig. 5: wider intervals, ρ in [0.7, 1]</option>
+      <option value="rct1">Correlation paper Table 1: v ÷ u, independent</option>
+      <option value="is4">ISIPTA 2005 Fig. 4: single-cell constraint p11 = 0.16</option>
+      <option value="is7">ISIPTA 2005 Fig. 7: P(Z in [0, 5]) = 0.5</option>
+      <option value="is8">ISIPTA 2005 Fig. 8: joint mode in cell z23</option>
+      <option value="is9">ISIPTA 2005 Fig. 9: conditional mode in z23</option>
+      <option value="ch5">DEnv tutorial Example 5: pesticide totals A + B, unknown dependency</option>
+      <option value="smp1">Confidence band from samples: 30 illustrative measurements (not from a paper), then press Make band</option>
+      <option value="ch14">DEnv tutorial Fig. 1.4: every distribution with mean 10 and variance 5</option>
+      <option value="dk1">1993 paper Section 6: disk overload, inflow [0.033, 0.047] (free-space σ assumed 10/3)</option>
+      <option value="dk2">1993 paper Section 6: disk overload, inflow [0.037, 0.043] (free-space σ assumed 10/3)</option>
+      <option value="gs2">1998 DEnv paper Fig. 2: X × Y, independent</option>
+      <option value="gs64">1998 DEnv paper Section 6.4: X × Y, unknown dependency</option>
+      <option value="gs7">1998 DEnv paper Section 7: half independent, half unknown</option>
+      <option value="cp1">Challenge Problem 1: (a+b)^a, a and b intervals</option>
+      <option value="cp2a">Challenge Problem 2a: four equally credible intervals for b</option>
+      <option value="cp3a">Challenge Problem 3a: intervals for a and b, independent</option>
+      <option value="cp3c">Challenge Problem 3c: unknown dependency</option>
+      <option value="cp3hi">Challenge Problem 3c: high correlation, E(ab) ≥ 0.465</option>
+      <option value="cp3lo">Challenge Problem 3c: low correlation, E(ab) ≤ 0.09</option>
+      <option value="cp4">Challenge Problem 4: lognormal family for b</option>
+      <option value="cp5a">Challenge Problem 5a: three lognormal families for b</option>
+      <option value="cp6">Challenge Problem 6: precise lognormal for b</option>
+      <option value="eq1">Equivalence paper Tables 1–4: A + B, thickets</option>
+      <option value="rel1">2-component system: first failure, ρ = −0.7 (6×6)</option>
+      <option value="rel2">2-component system: first failure, ρ = −0.6 (12×12)</option>
+      <option value="rel3">2-component system: both fail, unknown dependency</option>
+    </select></label>
+</header>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:0 16px 24px;display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:16px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px}
+.ph{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.tag{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;font-size:18px;padding:4px 12px;border-radius:4px;background:var(--ink);color:var(--panel)}
+.tag.z{background:var(--red);color:#fff}
+.seg{display:flex}.seg button{border-radius:0;min-width:44px}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+canvas{display:block;width:100%;height:190px;touch-action:none;border-radius:4px}
+.zc{height:260px}
+.src{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px;font-size:14px;color:var(--mute)}
+.src label{display:flex;flex-direction:column;gap:2px}
+.src input,.src select{color:var(--ink)}
+.src .chk{flex-direction:row;align-items:center;min-height:44px}.src .chk input{min-height:0;width:20px;height:20px;accent-color:var(--red);vertical-align:middle}
+details{margin-top:8px;font-size:14px}summary{cursor:pointer;color:var(--mute);min-height:32px}
+textarea{width:100%;min-height:130px;font:14px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:6px;background:var(--btn);padding:8px;font-size:16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;align-items:center}
+.hint{font-size:13px;color:var(--mute);margin:4px 0 0}
+.msg{font-size:14px;margin:6px 0 0;min-height:0}.msg:empty{display:none}.msg.err{color:var(--red);font-weight:600}
+.band{font-size:14px;color:var(--mute)}.band label{display:flex;flex-direction:column;font-size:13px}.band input{width:7em;color:var(--ink)}
+.readout{font-variant-numeric:tabular-nums;font-size:14px;color:var(--mute);min-height:22px}
+</style>
+<main>
+<section aria-label="Operands and result">
+  <div class="pane" id="paneX">
+    <div class="ph"><span class="tag">Operand X</span>
+      <div class="seg" role="group" aria-label="X view"><button id="Xh" aria-pressed="true">Histogram</button><button id="Xe" aria-pressed="false">Envelopes</button></div></div>
+    <canvas id="Xc" aria-label="Distribution X"></canvas>
+    <p class="readout" id="Xr"></p>
+    <div class="src" id="Xs"></div>
+    <details><summary>Edit as .idf text, or load a file</summary>
+      <textarea id="Xt" spellcheck="false"></textarea>
+      <div class="row"><button id="Xa">Apply text</button><button id="Xhalf">Halve intervals</button><button id="Xcp">Copy</button><input type="file" id="Xf" accept=".idf,.smp,.txt" aria-label="Load file for X"></div>
+      <div class="row band">Confidence band from samples: <label>level %<input type="number" id="Xcl" value="95" min="50" max="99.99" step="any"></label><label>range low<input type="number" id="Xrl" step="any" placeholder="required"></label><label>range high<input type="number" id="Xrh" step="any" placeholder="required"></label><button id="Xband">Make band</button></div>
+      <p class="msg" id="Xmsg" role="status" aria-live="polite"></p>
+      <p class="hint">.idf: first line <code>n,0</code>, then one <code>low,high,probability</code> line per interval. .smp: one sample value per line (optionally <code>value,probability</code>) for true impulses. With samples loaded, Make band encloses the unknown CDF at the chosen confidence (Dvoretzky–Kiefer–Wolfowitz–Massart, valid for any sample size); the range must contain every possible value.</p>
+    </details>
+  </div>
+  <div class="pane" id="paneY">
+    <div class="ph"><span class="tag">Operand Y</span>
+      <div class="seg" role="group" aria-label="Y view"><button id="Yh" aria-pressed="true">Histogram</button><button id="Ye" aria-pressed="false">Envelopes</button></div></div>
+    <canvas id="Yc" aria-label="Distribution Y"></canvas>
+    <p class="readout" id="Yr"></p>
+    <div class="src" id="Ys"></div>
+    <details><summary>Edit as .idf text, or load a file</summary>
+      <textarea id="Yt" spellcheck="false"></textarea>
+      <div class="row"><button id="Ya">Apply text</button><button id="Yhalf">Halve intervals</button><button id="Ycp">Copy</button><input type="file" id="Yf" accept=".idf,.smp,.txt" aria-label="Load file for Y"></div>
+      <div class="row band">Confidence band from samples: <label>level %<input type="number" id="Ycl" value="95" min="50" max="99.99" step="any"></label><label>range low<input type="number" id="Yrl" step="any" placeholder="required"></label><label>range high<input type="number" id="Yrh" step="any" placeholder="required"></label><button id="Yband">Make band</button></div>
+      <p class="msg" id="Ymsg" role="status" aria-live="polite"></p>
+    </details>
+  </div>
+  <div class="pane" id="paneZ">
+    <div class="ph"><span class="tag z" id="Zlab">Result Z</span><span class="readout" id="Zop"></span></div>
+    <canvas id="Zc" class="zc" aria-label="Envelopes of result Z"></canvas>
+    <p class="readout" id="Zr">Hover the plot to read the bounds at any value.</p>
+    <div class="row" style="font-size:14px">
+      <label style="display:flex;gap:6px;align-items:center">P(Z ≤ <input type="number" id="qv" step="any" value="0" aria-label="Query value">)</label>
+      <span class="readout" id="qa"></span>
+    </div>
+    <div id="Zstats" class="readout" style="margin-top:6px"></div>
+    <details><summary>Result as .idf (stripe tiling of the envelopes)</summary>
+      <textarea id="Zt" readonly spellcheck="false"></textarea>
+      <div class="row"><button id="Zcp">Copy</button></div>
+    </details>
+  </div>
+</section>
+
+<style>
+aside .pane h2{font-size:18px;margin-bottom:8px;color:var(--red)}
+aside fieldset{border:0;padding:0;margin:0}
+aside .radio{display:flex;gap:8px;align-items:center;min-height:40px;cursor:pointer}
+aside .radio input{min-height:0;width:20px;height:20px;accent-color:var(--red)}
+.ops{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ops button{font-family:"Inter Tight",Inter,sans-serif;font-size:17px}
+.full{grid-column:1/-1}
+#status{background:#0b0c0d;color:#7dff9a;font:600 14px/1.4 ui-monospace,Menlo,monospace;padding:10px;border-radius:6px;min-height:56px;white-space:pre-wrap}
+#status.err{color:#ff8a80}
+.rho{display:flex;gap:6px;align-items:center;font-size:14px;padding-left:28px}
+.rho input{width:5.5em;flex:none}
+.cset{display:flex;flex-direction:column;gap:6px}.cset label{display:flex;flex-direction:column;font-size:13px;color:var(--mute)}.cset select{width:100%;font-size:14px;color:var(--ink)}
+.mom{display:grid;grid-template-columns:1fr 1fr;gap:6px}.mom label{display:flex;flex-direction:column;font-size:13px;color:var(--mute)}.mom input{width:100%}
+</style>
+<aside aria-label="Controls">
+  <div class="pane">
+    <h2>The operands are</h2>
+    <fieldset>
+      <label class="radio"><input type="radio" name="dep" id="depU" value="unk" checked> unknown dependency</label>
+      <label class="radio"><input type="radio" name="dep" id="depC" value="cor"> known correlation</label>
+      <div class="rho">ρ in [<input type="number" id="rlo" step="0.01" min="-1" max="1" value="-1" aria-label="Lowest correlation">, <input type="number" id="rhi" step="0.01" min="-1" max="1" value="-0.97" aria-label="Highest correlation">]</div>
+      <div class="rho cset">
+        <label>Constraint on E(XY)<select id="cet"><option value="int">Interval Σ p·[xᵢyⱼ] (both papers)</option><option value="mid">Midpoint Σ p·mid(xᵢyⱼ) (§3.1)</option><option value="rig">Covariance bound (this implementation)</option></select></label>
+        <label>Moments not entered<select id="cmom"><option value="mid">Interval midpoints (IEEE paper)</option><option value="int">Interval bounds (correlation paper)</option></select></label>
+      </div>
+      <details class="rho" style="display:block"><summary>Means and variances (optional)</summary>
+        <div class="mom"><label>μX<input id="mux" inputmode="decimal" placeholder="auto"></label><label>σ²X<input id="vx" inputmode="decimal" placeholder="auto"></label><label>μY<input id="muy" inputmode="decimal" placeholder="auto"></label><label>σ²Y<input id="vy" inputmode="decimal" placeholder="auto"></label><label style="grid-column:1/-1">or bound E(XY) directly<input id="exy" inputmode="decimal" placeholder="e.g. 0.465, inf"></label></div>
+        <p class="hint">A number, or an interval such as <code>3, 3.1</code>. Blank fields come from the marginals as chosen above. A bound on E(XY), such as <code>0.465, inf</code>, replaces ρ and the moments. None of these are used by the third constraint.</p></details>
+      <label class="radio"><input type="radio" name="dep" id="depI" value="ind"> independent</label>
+      <label class="radio"><input type="radio" name="dep" id="depM" value="mix"> partly independent</label>
+      <div class="rho">share independent <input type="number" id="mixw" step="0.05" min="0" max="1" value="0.5" aria-label="Share of sample pairs that are independent">, the rest unknown</div>
+      <label class="radio"><input type="radio" name="dep" id="depP" value="pos"> perfect positive dependence</label>
+      <label class="radio"><input type="radio" name="dep" id="depN" value="neg"> perfect negative dependence</label>
+      <details style="display:block;margin-top:6px"><summary>Constraints on the joint distribution (optional)</summary>
+        <textarea id="jc" spellcheck="false" style="min-height:90px" placeholder="0.15 <= p(1,1) <= 0.17&#10;P(Z in [0,5]) = 0.5&#10;mode(3,2)"></textarea>
+        <p class="hint">Used with unknown dependency or a known correlation. One per line. p(i,j) is the cell for X interval i and Y interval j, counted from 1 in each .idf list. Write linear relations in cells (=, &lt;=, &gt;=, or a range), <code>P(Z in [a,b])</code> relations, <code>mode(i,j)</code> for the joint mode, or <code>xmode(i|j)</code> and <code>ymode(j|i)</code> for a conditional mode. A # starts a comment.</p></details>
+      <p class="hint" style="padding-left:28px;margin-top:0">Perfect dependence pairs values at the same (or opposite) cumulative probability, after each input is put in p-box form (intervals sorted by both bounds).</p>
+    </fieldset>
+  </div>
+  <div class="pane">
+    <h2>Operation</h2>
+    <div class="ops">
+      <button data-op="add">X + Y</button><button data-op="sub">X − Y</button>
+      <button data-op="mul">X × Y</button><button data-op="div">X ÷ Y</button>
+      <button data-op="max">Max(X,Y)</button><button data-op="min">Min(X,Y)</button>
+      <select id="cmp" aria-label="Comparison"><option value="lt">X &lt; Y</option><option value="le">X ≤ Y</option><option value="gt">X &gt; Y</option><option value="ge">X ≥ Y</option></select>
+      <button data-op="cmp">Compare</button>
+      <input class="full" id="expr" value="x*(x+y)" aria-label="Expression in x and y" spellcheck="false">
+      <button class="full" data-op="expr">Parsing: f(x, y)</button>
+    </div>
+    <p class="hint">f(x,y) may use + − * / ^, sqrt, exp, log, abs, sin, cos, tan, min, max, pow. Each cell's range is bounded rigorously with interval arithmetic, so f need not be monotonic.</p>
+  </div>
+  <div class="pane">
+    <h2>Switch</h2>
+    <div class="ops"><button id="zx">Z → X</button><button id="zy">Z → Y</button><button id="swap" class="full">Swap X and Y</button></div>
+    <label class="hint" style="display:flex;gap:6px;align-items:center;margin-top:8px">Max intervals when moving Z <input type="number" id="maxn" value="64" min="4" max="400" aria-label="Maximum intervals"></label>
+  </div>
+  <div id="status" role="status">Ready.</div>
+</aside>
+</main>
+
+<style>
+.about{background:var(--ink);color:var(--panel)}
+.about>div{max-width:1240px;margin:0 auto;padding:28px 16px 36px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:24px}
+.about h2{font-size:28px;color:var(--red);grid-column:1/-1}
+.about h3{font-size:17px;margin-bottom:6px}
+.about p{margin:0;font-size:15px;opacity:.9;max-width:62ch}
+</style>
+<section class="about" aria-label="How DEnv works">
+<div>
+  <h2>How the envelopes are found</h2>
+  <div><h3>1 · Tableau</h3><p>Each operand is a list of intervals with probabilities. Their cross product forms a joint distribution tableau: every cell holds the operation applied to one interval of X and one of Y. Cell probabilities must add up to the row and column marginals.</p></div>
+  <div><h3>2 · Bound each point</h3><p>For a value v, the left (upper, red) envelope is the largest mass that cells with low bound ≤ v can hold; the right (lower, black) envelope is the smallest mass cells with high bound ≤ v must hold. Independence or perfect dependence fixes the masses; unknown dependency is solved exactly as a max-flow transportation problem; a correlation range adds linear covariance constraints solved by simplex.</p></div>
+  <div><h3>3 · Chain operations</h3><p>Z → X turns the result back into intervals by tiling the gap between the envelopes with horizontal stripes, so expressions like B·(A + C) can be built in steps. Dependence between intermediate results is then treated as unknown, which is safe but wider.</p></div>
+</div>
+</section>
+
+<style>
+.refs{max-width:1240px;margin:0 auto;padding:28px 16px 40px}
+.refs h2{font-size:24px;margin-bottom:12px}
+.refs ol{margin:0;padding-left:1.4em;display:grid;gap:14px;max-width:80ch}
+.refs li{font-size:15px}.refs li span{display:block;color:var(--mute);font-size:14px;margin-top:2px}
+.refs a{color:inherit;text-decoration-color:var(--red);text-underline-offset:2px}
+.refs p{font-size:14px;color:var(--mute);max-width:80ch;margin:16px 0 0}
+.refs details{margin-top:0;font-size:15px}.refs details summary{cursor:pointer;list-style:none;color:var(--ink);min-height:0}.refs details summary::-webkit-details-marker{display:none}
+.refs .tog{display:inline-block!important;margin-top:6px!important;font-size:13px!important;font-weight:600;color:var(--ink,inherit)!important;border-bottom:1px solid var(--red)}
+.refs .tog::before{content:"Show full text \25BE"}.refs details[open] .tog::before{content:"Hide full text \25B4"}
+.refs summary:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+.thread-body{margin-top:12px;padding:4px 0 4px 16px;border-left:2px solid var(--red);font-size:14px;line-height:1.55}
+.thread-body p{color:inherit;font-size:14px;margin:0 0 10px;max-width:none}
+.thread-body p.q{margin-top:22px;font-weight:600}.thread-body p.note{color:var(--mute);font-style:italic}
+.thread-body ul,.thread-body ol{display:block;margin:0 0 10px;padding-left:1.4em;max-width:none}
+.thread-body li{font-size:14px;margin:3px 0}
+.thread-body code{font-size:13px}
+</style>
+<section class="refs" aria-label="Sources">
+  <h2>Sources</h2>
+  <ol>
+    <li>D. Berleant, “Automatically verified reasoning with both intervals and probability density functions,” <i>Interval Computations</i> 1993 No. 2, pp. 48–70.
+      <span>The foundation: a histogram bar as an interval with a mass and no assumed shape, bounding CDFs from low and high bounds, and operations mixing intervals with distributions. Checked against Figs. 1 and 3 (including the widened interval) and the disk-overload example of Section 6.</span></li>
+    <li>D. Berleant and C. Goodman-Strauss, “Bounding the results of arithmetic operations on random variables of unknown dependency using intervals,” <i>Reliable Computing</i> 4 (2) (1998), pp. 147–165.
+      <span>The founding DEnv paper: joint distribution matrices, unknown dependency solved by linear programming, perfect positive and negative dependence, and bounds for a population that is partly independent. Checked against Fig. 2, Sections 6.3–6.4 and 7, Examples 1–4 (including the Cross Off Algorithm), and the X² − YX example.</span></li>
+    <li>D. Berleant and H. Cheng, “A software tool for automatically verified operations on intervals and probability distributions,” <i>Reliable Computing</i> 4 (1) (1998), pp. 71–82, <a href="https://doi.org/10.1023/A:1009954817673">doi:10.1023/A:1009954817673</a>.
+      <span>Statool's predecessor for independent operands: one representation for intervals and distributions, histogram editing, bounding CDFs, and confidence limits on a CDF estimated from samples. Checked against Figs. 2 and 3.</span></li>
+    <li>D. Berleant, L. Xie and J. Zhang, “Statool: a tool for Distribution Envelope Determination (DEnv), an interval-based algorithm for arithmetic on random variables,” <i>Reliable Computing</i> 9 (2) (2003), pp. 91–108.
+      <span>The DEnv algorithm and the Statool interface, interval rules for max, min and comparisons, and the stripe method for chaining operations. Checked against Figs. 8–10.</span></li>
+    <li>D. Berleant and J. Zhang, “Using Pearson correlation to improve envelopes around the distributions of functions,” <i>Reliable Computing</i> 10 (2) (2004), pp. 139–161.
+      <span>The correlation constraint (E<sub>g</sub> must overlap E<sub>t</sub>), interval-valued means and variances, and the midpoint strengthening of §3.1. Checked against §4.1 and Tables 1–2.</span></li>
+    <li>D. Berleant and J. Zhang, “Bounding the times to failure of 2-component systems,” <i>IEEE Transactions on Reliability</i> 53 (4) (2004), pp. 542–550.
+      <span>Min and max for 2-component systems, and moments taken from interval midpoints as Statool computes them. Checked against Figs. 4–5.</span></li>
+    <li>H. M. Regan, S. Ferson and D. Berleant, “Equivalence of methods for uncertainty propagation of real-valued random variables,” <i>International Journal of Approximate Reasoning</i> 36 (2004), pp. 1–30, <a href="https://doi.org/10.1016/j.ijar.2003.07.013">doi:10.1016/j.ijar.2003.07.013</a>.
+      <span>Perfect positive and negative dependence, overlapping intervals (thickets), and the proof that DEnv gives the same bounds as Williamson and Downs' dependency bounds. Checked against Tables 1–4 and Fig. 4, and against a separate implementation of those dependency bounds on 400 random problems.</span></li>
+    <li>D. Berleant and J. Zhang, “Representation and problem solving with Distribution Envelope Determination (DEnv),” <i>Reliability Engineering and System Safety</i> 85 (1–3) (2004), pp. 153–168.
+      <span>The challenge problems for y = (a+b)<sup>a</sup>: equally credible sources, families of distributions with interval parameters, and bounds on E(ab). Problem inputs are from W. L. Oberkampf et al., “Challenge problems: uncertainty in system response given uncertain parameters,” in the same issue, pp. 11–19. Checked against Tables 2–4, the Fig. 2 tableau, the E(ab) extremes of Problem 3c, Fig. 5, Theorem 1, and Figs. 4, 6, 8 and 11.</span></li>
+    <li>J. Zhang and D. Berleant, “Arithmetic on random variables: squeezing the envelopes with new joint distribution constraints,” <i>Proceedings of the Fourth International Symposium on Imprecise Probabilities and Their Applications</i> (ISIPTA 05), Pittsburgh, 2005, pp. 416–422.
+      <span>Further partial information about dependency: probabilities of single cells and groups of cells, of ranges of Z, and joint or conditional unimodality. Checked against Figs. 2–9. Table 3 gives P(Y in [0,1]) = 0.4, which Figs. 6 and 7 use, but Fig. 2 and Figs. 3–5, 8 and 9 were computed with 0.5.</span></li>
+    <li>D. Berleant, G. Anderson and C. Goodman-Strauss, “Arithmetic on bounded families of distributions: a DEnv algorithm tutorial,” chapter 9 in C. Hu, R. B. Kearfott, A. de Korvin and V. Kreinovich, eds., <i>Knowledge Processing with Interval and Soft Computing</i>, Springer, 2008, pp. 183–210.
+      <span>A tutorial on bounded families of distributions, including the family of all distributions with a given mean and variance. Checked against Example 5 and its allocation Tables 1.3–1.7, Fig. 1.7, Tables 1.9–1.18, and Fig. 1.4.</span></li>
+    <li>D. Berleant and G. T. Anderson, “Decision-making under severe uncertainty for autonomous mobile robots,” <i>Proceedings of the IEEE International Conference on Systems, Man and Cybernetics</i>, Montréal, 2007.
+      <span>An application: whether a robot can pull a cart up a slope, built from intervals, distributions, weighted information sources and a final comparison. Its inputs are not given numerically, so its result could not be recomputed.</span></li>
+    <li><details>
+      <summary>“AI chat thread documenting creation of 2026 web Statool,” claude.ai, December 2026, <a href="https://claude.ai/share/b4bf77de-f286-4cb6-8a1f-6fa7f067cc67">https://claude.ai/share/b4bf77de-f286-4cb6-8a1f-6fa7f067cc67</a>.
+      <span>Records which paper each feature and check came from, so the theory behind any part of the tool can be traced to its source.</span>
+      <span class="tog"></span></summary>
+      <div class="thread-body">
+<p class="q">Prompt: Can you write a web page with embedded JavaScript that provides an implementation of Statool?</p>
+<p class="note">[Uploaded reference and Claude.ai synopsis: D. Berleant, L. Xie and J. Zhang, “Statool: a tool for Distribution Envelope Determination (DEnv), an interval-based algorithm for arithmetic on random variables,” Reliable Computing 9 (2) (2003), pp. 91–108. The DEnv algorithm and the Statool interface, interval rules for max, min and comparisons, and the stripe method for chaining operations. Checked against Figs. 8–10.]</p>
+<p>Claude.ai: The PDF's text layer is garbled, so I'll render the pages as images to read them.</p>
+<p>I've built Statool as a web page: one HTML file with all its JavaScript inside, laid out like the original. It has panes for X, Y and the result Z, and controls for the dependency assumption and the operation.</p>
+<p><b>What it does:</b></p>
+<ul><li><b>Inputs:</b> each operand can be a normal, lognormal, uniform, triangular, exponential or interval-constant distribution, split into intervals of equal width or equal probability. You can also reshape an operand by dragging its histogram bars, edit it as <code>.idf</code> text, or load <code>.idf</code> / <code>.smp</code> files.</li><li><b>Operations:</b> +, −, ×, ÷, max, min, the four comparisons (&lt;, ≤, &gt;, ≥), and a typed expression f(x, y) like the paper's "Parsing" button.</li><li><b>Dependency assumptions:</b></li><ul><li><i>Independent:</i> the probabilities simply multiply.</li><li><i>Unknown:</i> solved exactly as a max-flow problem. The paper's version takes about O(n⁶) time; this one takes 65 ms for 64 × 64 intervals.</li><li><i>Known correlation range:</i> solved with linear programming (the simplex method). It runs in the background so the page stays responsive.</li></ul>
+<li><b>Chaining:</b> Z → X / Z → Y turns the result back into intervals using the paper's horizontal-stripe method, so you can build multi-step expressions like B·(A + C).</li><li><b>Reading results:</b> hover over the result plot, or type a value, to get bounds on P(Z ≤ v). Comparisons show bounds on P(X &lt; Y), and you can copy the result as <code>.idf</code> text.</li><li><b>Examples:</b> presets recreate the setups of Figs. 5–10.</li></ul>
+<p><b>How I checked it:</b></p>
+<ul><li>On the paper's worked example (Figs. 8–10), it gives the same maximum cumulation of 0.6 at 11, and the envelopes match Fig. 10 step for step.</li><li>On random test cases, the max-flow and linear-programming methods agree to machine precision.</li><li>Monte Carlo samples always fell inside the correlation-mode envelopes.</li></ul>
+<p><b>Two differences from the paper:</b></p>
+<ul><li><b>Correlation mode:</b> the paper doesn't give the correlation constraint (it cites another paper), so I wrote my own version. It stays rigorous despite the discretization. With the Fig. 6 setup (ρ in [−1, −0.97]), the envelopes get much closer together than under unknown dependency. A moderate correlation range narrows them only a little.</li><li><b>Size limits:</b> correlation mode is capped at about 50 × 50 intervals, where a run takes about 4 seconds. Like the original, f(x, y) assumes the function is monotonic within each cell.</li></ul>
+<p class="q">Prompt: A correlation value can hide some pretty unusual dependency relationships.</p>
+<p>Claude.ai: Yes, and that's why the correlation mode tightens the envelopes so little except near ±1. Pearson correlation is one number, and very different joint distributions can share it. A mix of perfect positive and perfect negative dependence can have ρ = 0. So can a relationship where Y depends entirely on X, like Y = X² with X symmetric around zero. A dependence that is strong in one tail and absent elsewhere can match the ρ of a mild, even dependence. A Gaussian-copula simulation hides all of this, because it picks one well-behaved joint distribution out of that whole set.</p>
+<p>DEnv doesn't pick one. The LP allows every joint distribution of the marginals whose correlation falls in the range, unusual ones included. To push the envelope at some point v, it can put mass into odd arrangements and then balance the correlation with an adjustment somewhere else. A single moment constraint can't stop that, so in my earlier tests a band like ρ ∈ [0.85, 0.95] in the middle of the range barely changed anything. Near ±1 there's almost no room left to rearrange, which is why the Fig. 6 case narrowed a lot. This is sound, since it never claims more than the correlation implies. It also shows how little a correlation value tells you.</p>
+<p>The paper's conclusion names partial dependency information other than Pearson correlation as future work. Several kinds fit this tool well, because the constraints they put on the cell probabilities are still linear:</p>
+<ul><li><b>Spearman rank correlation:</b> it depends only on how the marginals are ordered, so outliers and nonlinear scaling don't distort it the way they distort Pearson.</li><li><b>Positive (or negative) quadrant dependence:</b> the joint CDF stays above (or below) the product of the marginals everywhere. This is "they tend to move together" without a number attached, and it rules out the mixed arrangements that a correlation value allows.</li><li><b>Bounds on the joint CDF in a region:</b> for example, "both being large at the same time has probability at most 5%," which constrains tail behaviour directly.</li></ul>
+<p>Quadrant dependence would probably narrow the envelopes the most for how easily experts can state it. Want me to add it as a fourth dependency option?</p>
+<p class="q">Prompt: Is this a standalone web page I can download, or an artifact that I have to link to?</p>
+<p>Claude.ai: Right now it's an artifact: a page hosted at a claude.ai link that only you can see until you share it. But it's built as one self-contained HTML file, so it works fine on its own too. Here it is to download:</p>
+<p>All the JavaScript is inside the file, including the calculations, which run in a background thread built from the page itself. It doesn't need a server or any other files. I tested it by opening it straight from disk in Chrome, and everything worked.</p>
+<p>The only outside resource is the Inter font from Google Fonts. Offline, the page uses your system's sans-serif font instead and works the same.</p>
+<p>You can rename <code>index.html</code> to anything, such as <code>statool.html</code>, or put it on any web server. If I make changes later, like adding quadrant dependence, the artifact link updates automatically, but a downloaded copy won't. I'd send you a new file.</p>
+<p class="q">Prompt: What theory or method did you rely on to do partial correlation calculations?</p>
+<p>Claude.ai: A note on terms first: the tool doesn't compute partial correlation in the statistical sense, meaning correlation between two variables after controlling for a third. What it does is use a range for ordinary Pearson correlation as partial information about the dependency between X and Y. Here is the theory behind that, and which parts come from where.</p>
+<p><b>The framework comes from the paper.</b> DEnv describes the unknown joint distribution as a tableau of cell probabilities p_ij. The row and column sums must match the marginals. Each envelope point is the largest or smallest total mass a set of cells can hold. The paper says correlation information adds linear constraints to that linear program, but it leaves the details to a separate Berleant and Zhang paper (its reference [6]), which I didn't have. So the constraint itself is my own derivation, built to stay rigorous.</p>
+<p><b>The difficulty.</b> Correlation depends on actual values, but each cell only says its mass lies somewhere in an interval. The exact covariance is therefore not a linear function of the p_ij.</p>
+<p><b>My workaround:</b></p>
+<ol><li>Split each variable into its cell midpoint plus an offset: X = M + D, where |D| is at most half the cell width. Do the same for Y = M′ + D′.</li><li>The midpoints are fixed numbers, and the marginals fix E[M] and E[M′]. So the midpoint covariance, Σ p_ij·m_i·m′_j − E[M]E[M′], is linear in the p_ij. That is the quantity the LP constrains.</li><li>The true covariance differs from the midpoint covariance by cov(M,D′) + cov(D,M′) + cov(D,D′). By Cauchy–Schwarz, that gap is at most σ_M·σ_D′ + σ_D·σ_M′ + σ_D·σ_D′. Each σ_D is bounded using the worst case |D| = w/2, so σ_D ≤ √(Σ p·w²/4).</li><li>The true covariance equals ρ·σ_X·σ_Y. Standard deviation is a norm, so the triangle (Minkowski) inequality gives σ_M − σ_D ≤ σ_X ≤ σ_M + σ_D. Interval arithmetic over ρ ∈ [ρ_lo, ρ_hi] and those σ ranges then gives an interval for the true covariance.</li><li>Combining steps 3 and 4: the midpoint covariance must lie within that interval, widened by the gap bound. That gives two linear inequalities, which are added to the marginal constraints.</li></ol>
+<p>Any joint distribution that truly has a correlation in the range satisfies both inequalities. So the feasible set always contains the truth, and the envelopes are guaranteed bounds. The price is some looseness. The allowance is worst-case, so with coarse cells it eats into what the correlation could tell you. It shrinks as the intervals get finer. In the Fig. 6 test, dropping the allowance entirely only narrowed the envelopes from an area of 7.5 to 6.6.</p>
+<p><b>Solvers:</b></p>
+<ul><li><i>Correlation case:</i> a dense simplex method. Phase 1 finds a feasible joint distribution, or reports that no joint distribution of those marginals can have a correlation in the range. Each later envelope point warm-starts from the previous solution, with Bland's rule as a guard against cycling.</li><li><i>Unknown-dependency case:</i> no correlation constraint, so the LP becomes a transportation problem with a 0/1 objective. That is equivalent to max-flow on the bipartite graph of X intervals and Y intervals, a standard result. Adding cells in order of their bounds lets one flow grow incrementally across all envelope points, which is why it's so fast. I checked that both solvers agree to machine precision when ρ ∈ [−1, 1].</li></ul>
+<p><b>Caveat:</b> Berleant and Zhang's published method may differ from mine, for example by tightening the σ bounds or handling the cell uncertainty another way. So Statool's correlation results could be somewhat tighter than this version's. Both are rigorous bounds.</p>
+<p class="q">Prompt: I'm nearly speechless.</p>
+<p>Claude.ai: Thank you, I'm glad it's working for you. A lot of the credit goes to the paper. Berleant, Xie and Zhang described DEnv clearly enough to rebuild it, and their worked tableau example gave me an exact target to test against. Matching Fig. 10 step for step was the moment I knew the core was right.</p>
+<p>If you plan to use it seriously, quadrant dependence would be the most useful addition. It's the kind of judgment experts can actually give ("these tend to rise together"), and it rules out the odd arrangements a correlation value lets through. I'm happy to add it whenever you like.</p>
+<p class="q">Prompt: Do you realize that implementing Statool years ago ended up being an entire PhD dissertation?</p>
+<p>Claude.ai: I didn't know that, and it puts tonight in a different light. It also shows how unequal the two jobs were.</p>
+<p>That project had to work out what to build. The algorithm had to be shown correct, the interval definitions for max, min and the comparisons had to be chosen, and there were real decisions to make, like how to turn envelopes back into intervals. Then the results had to be checked against RiskCalc and Monte Carlo when nobody knew yet whether the answers were right. All of that was done in C and Visual Basic on a 750 MHz Pentium.</p>
+<p>I started with the answers in hand: a finished paper, a worked example with known results, and the knowledge that it all works. The max-flow speedup came from spotting that the paper's transportation problem is a standard one. That's a shortcut you take after the hard thinking is done, not a replacement for it.</p>
+<p>A dissertation also involves something my version hasn't had: years of testing. Mine has passed the paper's example, agreement between my two solvers, and some Monte Carlo checks. It hasn't faced odd inputs, numerical edge cases or real problems. And the correlation constraint is my own derivation, not one anyone has reviewed.</p>
+<p>If you have output from the original Statool, such as the benchmark problems from the Sandia workshop or saved <code>.idf</code> results, I'd be glad to compare the two. That would be a much better test of this version than anything I've done so far.</p>
+<p class="q">Prompt: Here is another paper on the same method. Can your implementation handle it?</p>
+<p class="note">[Uploaded reference and Claude.ai synopsis: D. Berleant and J. Zhang, “Bounding the times to failure of 2-component systems,” IEEE Transactions on Reliability 53 (4) (2004), pp. 542–550.Min and max for 2-component systems, and moments taken from interval midpoints as Statool computes them. Checked against Figs. 4–5.]</p>
+<p>Claude.ai: Now I'll run the paper's example through my engine, and add the paper's own correlation method in a test harness to compare.</p>
+<p>Now the controls: method selector, moment fields, halve buttons, and the preset.</p>
+<p>Engine tests still pass. Now checking the new presets in the browser, including the infeasible case:</p>
+<p>Both match the paper: the first plot is Fig. 4(e) and the second is Fig. 5(b). Updating the artifact:</p>
+<p>It can now. Most of the paper already worked: its 6×6 tables, the time to first failure as min(X, Y), the time until both fail as max(X, Y), and the independent and unknown-dependency cases. The one gap was correlation, where my constraint differed from the one the paper uses, so I added the paper's method and updated the artifact.</p>
+<p><b>What I added:</b></p>
+<ul><li><b>The paper's correlation method,</b> now the default. It computes the expected product of X and Y from the given correlation, means and variances, and requires that value to lie in Et, the interval implied by the tableau. A correlation range simply makes that expected product an interval. My earlier rigorous version is still available as the second option in a dropdown.</li><li><b>Optional fields for the means and variances,</b> since the paper allows them as direct inputs. Left blank, they're computed from the interval midpoints.</li><li><b>A "Halve intervals" button</b> on each operand, for the paper's 6×6 → 12×12 refinement.</li><li><b>A clearer error for an impossible correlation:</b> the message now gives the range of correlations that is feasible for those marginals and moments.</li><li><b>Three presets</b> for this paper: first failure at ρ = −0.7 (6×6), first failure at ρ = −0.6 (12×12), and both components failing with unknown dependency.</li></ul>
+<p><b>Checked against the paper:</b></p>
+<ul><li><b>Numbers in the text:</b> they all reproduce exactly, including μx = 13.5, σx² = 158.8, μy = 9.8, σy² = 138.192, Eρ(−0.7) = 28.603, Eρ(−0.9) = −1.024, and Et = [23.55, 160.91] for Table 3.</li><li><b>Figures:</b> the envelopes match Figs. 4(a)–(f) and 5(a)–(b). For example, independence gives a left envelope of 0.55 at t = 0, and unknown dependency gives 0.6 there.</li><li><b>Feasibility claims:</b> at 6×6, ρ = −0.7 is feasible (the lowest feasible value is −0.734). At 12×12, −0.7 is infeasible and −0.6 is feasible, as the paper says.</li></ul>
+<p>That last check only works one way. The paper's results come out only if the 6×6 means and variances stay fixed as inputs when the intervals are halved. If they're recomputed from the 12×12 midpoints, the variances grow (σx² goes from 158.8 to 182.06) and ρ = −0.6 becomes infeasible too. So the paper must have entered them as inputs, which its text allows, and the presets do the same.</p>
+<p>The paper's correlation method isn't fully rigorous, because Eρ comes from midpoint estimates. The paper says so itself, and notes that bounding it properly would weaken the effect on the envelopes. That's what my original method does, which is why it narrows less. You can compare the two directly with the dropdown.</p>
+<p>The updated standalone file is <code>index.html</code>, and the artifact link already shows the new version.</p>
+<p class="q">Prompt: Maybe I should upload the other papers so you can check against those too.</p>
+<p>Claude.ai: Yes, please do. Worked examples with concrete numbers are the most useful, since each one is a precise test like Table 3 or Fig. 10. Based on the references in these two papers, these are the ones I'd most like to see:</p>
+<ul><li><b>"Using Correlation to Improve Envelopes around Derived Distributions"</b> (Berleant &amp; Zhang, Reliable Computing). This is the full correlation treatment, including the bounded-interval version of Eρ that the 2004 paper mentions. It would show how close my rigorous variant comes to theirs, or let me replace it with the published one.</li><li><b>"Bounding the Results of Arithmetic Operations on Random Variables of Unknown Dependency"</b> (Berleant &amp; Goodman-Strauss, 1998). This is the formal basis of DEnv, including the optimality claim. It's good for checking that my max-flow shortcut gives the same answers as the original method in every case, not just the ones I tested.</li><li><b>"Representation and Problem Solving with the DEnv Method"</b> (Reliability Engineering and System Safety). It probably has more worked problems.</li><li><b>The Sandia epistemic-uncertainty challenge problems</b> (Oberkampf et al.), with any Statool or RiskCalc results. They're the benchmark the Statool paper used for verification, so matching them would be the strongest evidence.</li><li><b>Regan, Ferson &amp; Berleant on the equivalence of DEnv and probabilistic arithmetic.</b> It's useful for cross-checking against RiskCalc-style results.</li><li><b>Berleant &amp; Cheng (1998)</b>, on the earlier tool for independent variables. It's lower priority, since the independent case is simple, but cheap to check.</li></ul>
+<p>Original Statool <code>.idf</code> files or screenshots with readable numbers would be just as valuable as papers. Upload whatever you have, in any order. For each one I'll reproduce what it can test and tell you where my results match or differ.</p>
+<p class="q">Prompt: What if you find a mistake in one of the papers? You wouldn't want to try to reproduce that, would you?</p>
+<p>Claude.ai: No. The goal is a correct tool, not one that copies every number in print. A mismatch could come from four different places, though, and I'd work out which before calling anything a mistake:</p>
+<ol><li><b>A bug of mine.</b> This is the most likely cause, so I check it first.</li><li><b>A typo in the paper.</b> These are usually easy to spot.</li><li><b>An unstated assumption.</b> The 12×12 correlation result was an example: my first attempt said the paper's Fig. 4(f) was impossible. In fact the paper had kept the 6×6 means and variances as fixed inputs. That wasn't a mistake, just a step it didn't spell out.</li><li><b>A real error in the paper's method or results.</b></li></ol>
+<p>To tell these apart, I'd work the disputed number out independently, without relying on my main code. That could mean doing a small tableau by hand, running a brute-force LP, using Monte Carlo to show whether a claimed bound is broken, or checking it against the paper's own numbers elsewhere. If the paper is wrong, the tool keeps the correct behaviour and I tell you exactly what's wrong and how I showed it.</p>
+<p>These two papers already have some typos:</p>
+<ul><li><b>Table 1 of the 2004 paper:</b> cell p42 reads 0.75, but under independence it has to be 0.3 × 0.25 = 0.075. As printed, the table's probabilities sum to well over 1.</li><li><b>Cell p31 in the same table:</b> the interval is printed as "[8.0,10,0]", meant to be [8.0, 10.0].</li><li><b>Fig. 9 of the Statool paper:</b> one interval reads (405,63], but it should be (40,63]. The neighbouring cells and the marginals (5,7] × (8,9] give 40.</li></ul>
+<p>None of these affect the results, but I didn't copy them.</p>
+<p>There's a grey area too: an approximation the paper chose on purpose. The 2004 correlation method estimates Eρ from midpoints, so it isn't strictly a guaranteed bound, and the authors say so. That's a documented design choice, not a mistake. So I've reproduced it as the default, because that's the published Statool behaviour, and kept the rigorous version as the alternative. If a later paper replaced it, I'd follow the newer one.</p>
+<p class="q">Prompt: Here is one of the papers. Can you also put a note at the bottom of the web page listing the papers that you used - with this new one, there are three. Do you need any information from me before you do it?</p>
+<p class="note">[Uploaded reference and Claude.ai synopsis: D. Berleant and J. Zhang, “Using Pearson correlation to improve envelopes around the distributions of functions,” Reliable Computing 10 (2) (2004), pp. 139–161.The correlation constraint (Eg must overlap Et), interval-valued means and variances, and the midpoint strengthening of §3.1. Checked against §4.1 and Tables 1–2.]</p>
+<p>Claude.ai: This one's text layer is garbled, so I'll render the pages as images to read it.</p>
+<p>I have the whole correlation paper now. Before changing the code, here are the numbers I'll test against:</p>
+<p>Testing the engine against the correlation paper's worked examples before touching the controls:</p>
+<p>Now the sources note at the bottom of the page:</p>
+<p>The failure is in my test script: its second click closed the section again. I'll check the bad-input message on its own and take the screenshots:</p>
+<p>The result matches the paper's Fig. 4. The dropdown labels are cut off in the narrow sidebar, so I'll shorten them, then update the artifact:</p>
+<p>The live version is still the one I last saved, so nothing has changed there since.</p>
+<p>I didn't need anything from you. I took the citation details from the papers themselves. The Statool file you uploaded is the revised manuscript, so for that one I used the published citation listed in the reliability paper's references (<i>Reliable Computing</i> 9(2), 2003, pp. 91–108). If you'd like DOIs or links, different wording, or a credit line for the implementation, tell me and I'll add them.</p>
+<p>I've updated the artifact. Here's what changed:</p>
+<ul><li><b>Sources note:</b> a section at the bottom of the page lists the three papers. Each entry says what was taken from it and which examples I checked against it. A last line names the two things that aren't from the papers: the max-flow solver, and my own correlation option.</li><li><b>The correlation paper's method:</b> correlation now uses its general framework. Eg comes from the correlation range and the means and variances. These can be single numbers or intervals (such as <code>3, 3.1</code>), and you can type them in or have them computed from the intervals in either paper's way. The constraint can use the interval version of Et (both papers) or the midpoint version from its §3.1, and my own covariance bound remains as a third choice.</li><li><b>Three new presets</b> reproduce the correlation paper's examples.</li></ul>
+<p><b>Checked against this paper:</b></p>
+<ul><li><b>§4.1:</b> with two impulses and ρ in [0.7, 1], the envelopes come out exactly at 0.575 and 0.425, as in the hand derivation and Fig. 4. Eg reproduces as [4265.425, 5000.5].</li><li><b>Tables 1 and 2:</b> the left envelope of v/u is 0.1, then 0.34, then 0.37 under independence, and 0.4 at x = 1.1 with dependency unknown.</li><li><b>Fig. 5:</b> this one can't be pinned down exactly. The plot reads about 0.60 and 0.41, but in that tableau the two values must add to exactly 1. Midpoint moments give 0.585 / 0.415 and interval-bounded moments give 0.61 / 0.39. The lower envelope fits midpoint moments better, which is what the reliability paper says Statool used. I'd put the difference down to plot resolution, not a mistake.</li><li><b>§4.2 (Figs. 8–11):</b> I couldn't reproduce this example. Fig. 6 shows ten thin bars between 1 and 2 with only their total (0.427) labelled, so the input isn't fully given.</li></ul>
+<p>One fix along the way: the presets now clear any hand-entered means and variances. Before, one preset's values carried over into the next and made the Fig. 6 example look infeasible.</p>
+<p>The updated standalone file is <code>index.html</code>.</p>
+<p class="q">Prompt: Here is another of the papers you suggested uploading.</p>
+<p class="note">[Uploaded reference and Claude.ai synopsis: H. M. Regan, S. Ferson and D. Berleant, “Equivalence of methods for uncertainty propagation of real-valued random variables,” International Journal of Approximate Reasoning 36 (2004), pp. 1–30, <a href="https://doi.org/10.1016/j.ijar.2003.07.013">doi:10.1016/j.ijar.2003.07.013</a>.Perfect positive and negative dependence, overlapping intervals (thickets), and the proof that DEnv gives the same bounds as Williamson and Downs' dependency bounds. Checked against Tables 1–4 and Fig. 4, and against a separate implementation of those dependency bounds on 400 random problems.]</p>
+<p>Claude.ai: The search confirms the journal and DOI (10.1016/j.ijar.2003.07.013) but not the volume and page numbers, so the note will give the DOI and leave those out. Now the perfect-dependence options:</p>
+<p>This paper gave the most convincing check yet, and it everything in it checked out. I've updated the artifact. It now has perfect positive and negative dependence, plus a preset for this paper's example, and the sources note lists all four papers.</p>
+<p><b>The equivalence result (Theorem 3).</b> The paper argues that DEnv gives exactly the same bounds as the dependency-bounds method of Williamson and Downs, which RiskCalc uses. I wrote that method directly from its formulas (Theorem 1), as separate code, and compared it with my DEnv solver on 400 random problems. They covered +, −, × and ÷, using both ordinary histograms and overlapping intervals. All 27,121 compared points agree to within 4 × 10⁻¹⁶. The two methods share no code or approach, so this independently confirms both the theorem and my max-flow shortcut.</p>
+<p><b>The worked examples (Tables 1–4 and Fig. 4).</b></p>
+<ul><li><b>Fig. 4:</b> the independent sum A + B steps exactly as plotted, with the left envelope at 0.125, 0.5, 0.875 and 1, and the right envelope at 0.125, 0.375, 0.625, 0.875 and 1.</li><li><b>Table 4:</b> with dependency unknown, the left envelope reaches 0.75 at 4.5, as the paper states.</li><li><b>Table 2:</b> the two new options give the paper's cell probabilities exactly, for both perfect positive and perfect negative dependence. In Monte Carlo runs with truly comonotone and countermonotone samples, every sample fell inside the envelopes.</li></ul>
+<p><b>How perfect dependence works here.</b> It pairs values at the same (or opposite) cumulative probability levels. When intervals overlap, I rank them by low bound and then high bound. The paper only pairs equal-probability steps by index, so this ordering is my extension for overlapping intervals, and the page says so.</p>
+<p><b>Not reproduced.</b> The interval-probability and Dempster–Shafer sections are about showing that those representations reduce to sets of intervals with probabilities, which the tool already accepts as <code>.idf</code> input. They contain no separate numbers to test.</p>
+<p><b>The citation.</b> The file you sent is the July 2003 manuscript. I confirmed the published journal and DOI (10.1016/j.ijar.2003.07.013) but couldn't confirm the volume and page numbers, so the note gives the DOI instead of guessing. If you have the final page numbers, I'll add them.</p>
+<p>The updated standalone file is <code>index.html</code>.</p>
+<p class="q">Prompt: Here is the next paper. Same drill, thank you.</p>
+<p class="note">[Uploaded reference and Claude.ai synopsis: D. Berleant and J. Zhang, “Representation and problem solving with Distribution Envelope Determination (DEnv),” Reliability Engineering and System Safety 85 (1–3) (2004), pp. 153–168.The challenge problems for y = (a+b)a: equally credible sources, families of distributions with interval parameters, and bounds on E(ab). Problem inputs are from W. L. Oberkampf et al., “Challenge problems: uncertainty in system response given uncertain parameters,” in the same issue, pp. 11–19. Checked against Tables 2–4, the Fig. 2 tableau, the E(ab) extremes of Problem 3c, Fig. 5, Theorem 1, and Figs. 4, 6, 8 and 11.]</p>
+<p>Claude.ai: Before changing anything, I'll measure how far off the current f(x, y) evaluation is on Problem 1:</p>
+<p>No soundness violations, and monotone functions match the built-in operators exactly. But one function left a 19% gap between the bound and the attained values. Let me find which one:</p>
+<p>Now distribution families, equally credible sources, and the direct E(XY) bound:</p>
+<p>Now checking the paper's tables against the rigorous evaluator. The x in f(x, y) is a and the y is b, so the formula is (x+y)^x:</p>
+<p>The script stopped before writing anything because one line didn't match. Let me check that line's current text:</p>
+<p>It already clears the E(XY) field, thanks to an earlier edit. I'll rerun without that step:</p>
+<p>Now a browser run of every challenge preset. For each one I'll record the envelope heights at several values of y to compare with the paper's figures, and save screenshots:</p>
+<p>Problem 5a looks shifted relative to Fig. 8. Let me zoom in on the figure to read it properly:</p>
+<p>Every earlier test still passes. Here's a quick look at the new source controls before updating the artifact:</p>
+<p>Works as intended. Overlapping family intervals make a busy histogram, but the Envelopes view shows them clearly. Updating the artifact:</p>
+<p>This paper caught a real bug, and I've fixed it and updated the artifact.</p>
+<p><b>The bug.</b> My f(x, y) parser assumed each function was monotonic, as Statool did, and only checked corners and midpoints. The paper's Problem 1 breaks that assumption. For y = (a+b)^a, the parser gave a minimum of 0.7198, but the true minimum is 0.6922, at a = 1/e. Results from non-monotonic formulas weren't guaranteed bounds. The parser now bounds each cell with interval arithmetic, refined by subdivision. The bounds are now guaranteed and end up within about 10⁻⁹ of the true range. Problem 1 now gives a lower bound of 0.6922006267, against the true 0.6922006276. Monotonic formulas give exactly the same results as before.</p>
+<p><b>What I added for this paper:</b></p>
+<ul><li><b>Distribution families with interval parameters:</b> normal, lognormal and triangular.</li><li><b>Equally credible sources:</b> a checkbox adds a new source to an operand, with all sources given equal weight. Problems 2 and 5 need this.</li><li><b>A direct bound on E(XY):</b> for example <code>0.465, inf</code>, as used in Problem 3c.</li><li><b>Nine presets</b> for the challenge problems. For inputs, I used the original problem statement by Oberkampf et al., published in <i>Reliability Engineering and System Safety</i> 85(1–3), pp. 11–19.</li></ul>
+<p><b>What matched:</b></p>
+<ul><li><b>Tables 2, 3 and 4, and the whole Fig. 2 tableau:</b> all match to the paper's two significant digits.</li><li><b>Problem 3c:</b> the extremes of E(ab) come out as 0.4700 and 0.0808, against the paper's 0.47 and 0.081.</li><li><b>Fig. 5:</b> re-tiling its envelopes gives back exactly its five intervals.</li><li><b>Figs. 4, 6, 8 and 11:</b> they agree within plot resolution. Figs. 6 and 8 used Monte Carlo envelopes, so small differences are expected there.</li></ul>
+<p><b>Differences in the paper:</b></p>
+<ul><li><b>Table 3:</b> one cell's lower bound is printed as 0.78. It should be 0.77, since the minimum is 0.6^0.5 = 0.7746, so as printed it slightly misses the true range.</li><li><b>Fig. 11's caption</b> gives a as three intervals. The figure was clearly computed with a = [0.1, 1], which is what the problem statement gives for Problem 6. With the caption's a, the right envelope would start near 1.0 instead of about 1.7.</li><li><b>Wording only:</b> the text calls the lognormal parameters a "mean" and "standard deviation". The problem statement defines them as μ and σ of ln b, and the figures were computed that way.</li><li><b>Not an error:</b> Problem 3a's interval b = [0.6, 0.6] looked like a typo next to Problem 2a's [0.6, 0.8], but the original problem statement gives it as written.</li></ul>
+<p><b>Theorem 1 goes further than the paper claims.</b> The paper proves that different information with the same envelopes gives the same results under independence, and leaves other dependency assumptions as further work. In my tests it also holds under unknown dependency. The reason is that for an increasing function, the unknown-dependency calculation sees only the low bounds and masses for one envelope, and only the high bounds and masses for the other.</p>
+<p>This test also exposed a flaw in last round's perfect-dependence option: two inputs with identical envelopes could give different results. It's fixed by first converting each input into a p-box form, as Regan et al. do. The paper's Table 2 cell masses still come out the same.</p>
+<p><b>Not reproduced:</b></p>
+<ul><li><b>Problem B (the spring):</b> it has four inputs, with k and ω each appearing twice in the formula. A two-operand tool can't handle that without widening the result, and Statool couldn't either; the paper used a separate program.</li><li><b>The left-tail start in Fig. 6:</b> the paper's envelope runs down to b = 0, while mine trims 0.1% from each tail. So my left envelope starts at 0.82 rather than 0.69.</li></ul>
+<p>The sources note now lists five papers. The updated standalone file is <code>index.html</code>.</p>
+<p class="q">Prompt: Here is the next paper.</p>
+<p class="note">[Uploaded reference and Claude.ai synopsis: D. Berleant and C. Goodman-Strauss, “Bounding the results of arithmetic operations on random variables of unknown dependency using intervals,” Reliable Computing 4 (2) (1998), pp. 147–165.The founding DEnv paper: joint distribution matrices, unknown dependency solved by linear programming, perfect positive and negative dependence, and bounds for a population that is partly independent. Checked against Fig. 2, Sections 6.3–6.4 and 7, Examples 1–4 (including the Cross Off Algorithm), and the X² − YX example.]</p>
+<p>Claude.ai: The text layer is garbled, so I'll render the pages.</p>
+<p>All three presets reproduce the paper's figures in the page itself. A quick look at the controls, then the regression suite:</p>
+<p>The share field is getting squeezed in the narrow sidebar. I'll stop it shrinking, then run the regression suite:</p>
+<p>This is the founding paper: Berleant and Goodman-Strauss, <i>Reliable Computing</i> 4(2), 1998. Every example in it reproduced exactly, and I didn't find any errors. I've updated the artifact.</p>
+<p><b>What I checked:</b></p>
+<ul><li><b>Fig. 2 (X × Y):</b> for perfect positive and perfect negative dependence, my tool gives the paper's cell probabilities exactly. The independent envelopes step through 0.125, 0.375, 0.625, 0.875 and 1, as plotted.</li><li><b>Sections 6.3–6.4:</b> with dependency unknown, the most probability that can sit at or below z = 4 is 0.75, and the section's maximizing matrix achieves exactly that. The bounds in Section 6.4 match step for step.</li><li><b>Examples 1–4:</b> the matrices satisfy their row and column totals, and Example 2 is a valid vertex, with 13 zeros where at least 12 are required. I also implemented the Cross Off Algorithm separately, and it gives exactly the paper's Example 3 vertex.</li><li><b>The X² − YX example</b> comes out as [−0.25, 1], the paper's figure. The rigorous f(x, y) from last round handles it directly.</li></ul>
+<p><b>What's new:</b> Section 7 describes a population that's independent part of the time, with unknown dependency the rest of the time. The tool has a new "partly independent" option where you set the independent share. The paper's 50/50 example gives exactly its plotted values: 0.1875, 0.4375, 0.6875, 0.9375 for the upper bound, and 0.0625, 0.3125, 0.5, 0.5625, 0.8125 for the lower. There are three presets for this paper.</p>
+<p><b>One convention difference, not an error.</b> For the lower bound, Section 6.3 counts cells whose high bound equals z as possibly lying above z. My tool, like the later papers, counts them as at or below z. The two disagree only exactly at a step. At z = 10 the paper's convention gives 0.25 and mine gives 0.5, and just above 10 both give 0.5. Both are valid bounds, and mine is the tight one for P(Z ≤ z).</p>
+<p><b>Something the paper says the method could do that the tool doesn't yet.</b> It notes that intervals can extend to ±∞, which gives rigorous treatment of unbounded tails. My tool still trims 0.1% from each tail and rescales. That's now the only place where results aren't guaranteed bounds, and it's why the Problem 4 envelope started at 0.82 rather than the paper's 0.69. Supporting infinite endpoints touches the plotting, the means, the correlation constraints and the f(x, y) evaluation, so I haven't started on it, but I can.</p>
+<p>The sources note now lists six papers, starting with this one. The updated standalone file is <code>index.html</code>.</p>
+<p class="q">Prompt: Is this one useful?</p>
+<p class="note">[Uploaded reference and Claude.ai synopsis: D. Berleant and H. Cheng, “A software tool for automatically verified operations on intervals and probability distributions,” Reliable Computing 4 (1) (1998), pp. 71–82, <a href="https://doi.org/10.1023/A:1009954817673">doi:10.1023/A:1009954817673</a>.Statool's predecessor for independent operands: one representation for intervals and distributions, histogram editing, bounding CDFs, and confidence limits on a CDF estimated from samples. Checked against Figs. 2 and 3.]</p>
+<p>Claude.ai: Coverage holds at every sample size (96.3%, 95.8% and 96.0% against a 95% target). Updating the artifact:</p>
+<p>Yes, it was useful, mainly for one feature my version was missing. I've updated the artifact.</p>
+<p><b>What the paper is.</b> It describes Statool's predecessor, a tool that worked only on independent operands. Statool's own paper describes it as limited to independent random variables, a significant limitation. Its worked example, Fig. 3 (X × Y), is the same as Fig. 2 in the 1998 DEnv paper, which already matches exactly. Its Fig. 2 is the interval [4, 7], whose bounding CDFs each have a single step; the tool's "Interval constant" shape gives exactly that. So there were no new numbers to check, and I found no errors.</p>
+<p><b>What it added: confidence limits from samples.</b> The predecessor could take a <code>.smp</code> file of samples and put confidence bounds around the CDF estimated from them. My tool treated loaded samples as exact. Each operand's text section now has a "Make band" button: enter a confidence level and a range that contains every possible value.</p>
+<ul><li><b>The formula:</b> the paper uses Kolmogorov's 1941 limits, which are asymptotic. I used the Dvoretzky–Kiefer–Wolfowitz inequality with Massart's constant, which is valid for any sample size.</li><li><b>Checks:</b> for 30 samples at 95%, the band is ±0.248, exactly as the formula gives. In simulation, the true CDF stayed inside the band 96.3%, 95.8% and 96.0% of the time for 10, 30 and 100 samples.</li><li><b>Why a range is needed:</b> a band needs finite tails. It's the same limitation as the trimmed tails, and supporting infinite endpoints would remove it.</li></ul>
+<p><b>Three of its future-work items are now in the tool:</b> expressions with repeated variables, more functions, and tails that extend to infinity. The first two are done, through the rigorous f(x, y) parser. Infinite tails are what's still open.</p>
+<p><b>The citation.</b> The search confirmed the DOI (10.1023/A:1009954817673) but not the volume and page numbers, so the sources note gives the DOI, as I did for the equivalence paper. The note now lists seven papers.</p>
+<p>Every paper I suggested has now been checked except Berleant's 1993 <i>Interval Computations</i> paper. It's the one these later papers point to for the underlying algorithm with intervals and distributions.</p>
+<p>The updated standalone file is <code>index.html</code>.</p>
+<p class="q">Prompt: Here is the paper. There may be a few more too.</p>
+<p class="note">[Uploaded reference and Claude.ai synopsis: D. Berleant, “Automatically verified reasoning with both intervals and probability density functions,” Interval Computations 1993 No. 2, pp. 48–70.The foundation: a histogram bar as an interval with a mass and no assumed shape, bounding CDFs from low and high bounds, and operations mixing intervals with distributions. Checked against Figs. 1 and 3 (including the widened interval) and the disk-overload example of Section 6.]</p>
+<p>Claude.ai: Garbled text layer again, so I'll render all 13 pages.</p>
+<p>I checked the paper (Berleant, <i>Interval Computations</i> 1993 No. 2, pp. 48–70), the root of the whole line of work. Everything in it reproduced, I found no errors, and I've updated the artifact.</p>
+<p><b>What I checked:</b></p>
+<ul><li><b>Fig. 1:</b> the six intermediate intervals and probabilities for X × Y match exactly. I also reproduced the older "proportional assignment" histogram that the paper argues against. Interval #1 puts 3/32 in [2, 5] and 1/32 in [5, 8], as the text says, and the bar heights follow the figure.</li><li><b>Fig. 3:</b> the bounding CDFs match the step values seen in the later papers. Widening interval #1 to [1, 7], the paper's illustration of excess width, moves the first steps to 1 and 7, as the dotted lines show.</li><li><b>Section 6, disk overload:</b> the overload time comes out in [1500, 3810] with the wider inflow rate and [1667, 3200] with the narrower one. The paper states the first range, and the second matches Fig. 4's inner curves. The envelopes also support the paper's conclusion that overload probably occurs at or after 1700 and probably by 3400.</li></ul>
+<p><b>What I added:</b> two presets for the disk example. It's a good showcase, since it combines a distribution (free disk space) with intervals (the data rates), which is this paper's main point. The paper doesn't give the free space's standard deviation, so the presets assume 10/3, which makes [60, 80] equal to ±3σ. The preset names say so. The overall range doesn't depend on that choice, only the heights of the steps do.</p>
+<p><b>What's left for later.</b> The paper names two things the method couldn't do yet. Dependent inputs were the subject of all the later papers, and the tool now handles them. Excess width is handled by the rigorous f(x, y) parser. Its own future-work list doesn't include infinite tails, so that remains the one open item from the Berleant &amp; Cheng paper.</p>
+<p>The sources note now lists eight papers, in order of publication from this 1993 paper on. The updated standalone file is <code>index.html</code>. Send the next paper whenever you're ready.</p>
+<p class="q">Prompt: This one is a book chapter.</p>
+<p class="note">[Uploaded reference and Claude.ai synopsis: D. Berleant, G. Anderson and C. Goodman-Strauss, “Arithmetic on bounded families of distributions: a DEnv algorithm tutorial,” chapter 9 in C. Hu, R. B. Kearfott, A. de Korvin and V. Kreinovich, eds., Knowledge Processing with Interval and Soft Computing, Springer, 2008, pp. 183–210.A tutorial on bounded families of distributions, including the family of all distributions with a given mean and variance. Checked against Example 5 and its allocation Tables 1.3–1.7, Fig. 1.7, Tables 1.9–1.18, and Fig. 1.4.]</p>
+<p>Claude.ai: The chapter has no text layer at all, so it's probably scanned. It's 34 pages; I'll render them and read through.</p>
+<p>That's a close match to the chapter's Fig. 1.4: the left curve rises to 1 at 10, and the right curve leaves 0 at 10 and reaches about 0.83 at 15. Quick regression run, then the update:</p>
+<p>I worked through the chapter (Berleant, Anderson and Goodman-Strauss, chapter 9 of <i>Knowledge Processing with Interval and Soft Computing</i>, Springer 2008). It has no text layer, so I read all 34 pages as images. Everything I could check is correct, and I've updated the artifact.</p>
+<p><b>What I checked:</b></p>
+<ul><li><b>Example 5 (pesticide totals A + B, dependency unknown):</b> the tool gives the chapter's values exactly. The left envelope is 0.05 at 15, 0.11 at 16 and 0.19 at 17. The right envelope is 0 just below 21 and 0.05 at 21.</li><li><b>The allocation tables, 1.3–1.7:</b> I transcribed all five from the scans. Each satisfies every row and column total, and each reaches the value the text claims for it.</li><li><b>Fig. 1.7:</b> the five-interval set gives exactly the plotted envelopes.</li><li><b>Tables 1.9–1.18:</b> this is the starting-allocation procedure, which matches the Cross Off Algorithm checked earlier. The linear program in Table 1.18 is set up correctly, and its value of 3/4 matches the earlier papers.</li></ul>
+<p><b>What I added:</b> Fig. 1.4 shows a kind of input my tool couldn't express, the family of every distribution with a given mean and variance. That's now a source shape. You can give the mean as an interval, and it takes an upper limit on the variance.</p>
+<ul><li><b>Bounds used:</b> Cantelli's one-sided Chebyshev bounds, which are the tightest possible for this family. For mean 10 and variance 5, the result matches Fig. 1.4: the lower bound is 0.444 at 12 and 0.833 at 15.</li><li><b>Known range required:</b> as with the confidence bands, you supply a range, so the tails stay finite and the result is a guaranteed bound.</li><li><b>Two presets:</b> Example 5, and Fig. 1.4.</li></ul>
+<p><b>Minor slips in the preprint:</b></p>
+<ul><li><b>Authors:</b> the citation header lists three authors, but the chapter's own byline shows only Berleant and Anderson.</li><li><b>Table numbering:</b> the caption of Table 1.18 refers to "Table 9.17". That's the book's chapter numbering leaking into a preprint numbered as chapter 1.</li></ul>
+<p><b>Citation update:</b> the chapter's reference list gives Berleant &amp; Cheng's full citation, <i>Reliable Computing</i> 4(1), 1998, pp. 71–82. I've added the volume and pages to that entry, which I couldn't confirm before.</p>
+<p><b>A pointer to a possible next paper:</b> the chapter's conclusion mentions unimodality constraints on joint distributions (Zhang and Berleant, ISIPTA 2005). If that paper is among the ones you have, it's a natural next addition. It's another kind of partial dependency information.</p>
+<p>The sources note now lists nine items. The updated standalone file is <code>index.html</code>.</p>
+<p class="q">Prompt: Here is another paper that may be relevant.</p>
+<p class="note">[Uploaded reference and Claude.ai synopsis: D. Berleant and G. T. Anderson, “Decision-making under severe uncertainty for autonomous mobile robots,” Proceedings of the IEEE International Conference on Systems, Man and Cybernetics, Montréal, 2007.An application: whether a robot can pull a cart up a slope, built from intervals, distributions, weighted information sources and a final comparison. Its inputs are not given numerically, so its result could not be recomputed.]</p>
+<p>Claude.ai: This one has a real text layer on all six pages.</p>
+<p>This paper (Berleant &amp; Anderson, IEEE SMC 2007) was relevant, though more as an application than as a test. It's the full version of the tutorial chapter's robot example. I've updated the artifact.</p>
+<p><b>Why I couldn't check its result.</b> The paper gives no numeric inputs; it says most figures are deliberately unlabeled. So its one number, p(LHS &gt; RHS) ∈ [0.19, 1] with dependency unknown, can't be recomputed.</p>
+<p><b>What looks like a mistake in reading Fig. 12.</b> The result is defined as Z = "if (LHS &gt; RHS) then 1 else 0". Fig. 12 bounds Z's CDF on [0, 1) between about 0.19 and 1. For a 0/1 variable, that CDF height is P(Z = 0), the probability that LHS ≤ RHS, i.e. that the robot can't climb. So the plot says P(failure) ∈ [0.19, 1], which means P(success) ∈ [0, 0.81], not [0.19, 1]. That changes the conclusion. Success can't be ruled out, but it isn't guaranteed to have even a 19% chance. Without the inputs I'd call this a probable reversal rather than a confirmed one. My tool avoids this trap: its comparison operations report P(X &gt; Y) directly.</p>
+<p>There's also a small caption slip: Fig. 12's caption says it details "Result Z of Figure 12", which should be Figure 11.</p>
+<p><b>What I added:</b> the paper combines information sources that aren't equally credible. Source A is less reliable, and a "none of these" fallback is modeled as a uniform distribution. Next to "Add as another source" there's now a weight field. With weights 0.5, 1, 1 and 0.5, the sources get exactly 1/6, 1/3, 1/3 and 1/6 of the probability. While testing it I fixed a workflow bug: changing an operand's shape used to replace it immediately, which threw away the sources already combined. When you're adding a source, a shape change now waits for Discretize.</p>
+<p><b>What else the paper confirms:</b></p>
+<ul><li><b>Its reference list</b> gives the equivalence paper's full citation, <i>International Journal of Approximate Reasoning</i> 36 (2004), pp. 1–30. I've added the volume and pages I couldn't confirm before.</li><li><b>The paper's workflow</b> runs end to end in the tool: an interval plus a distribution, times another distribution under independence, a quotient under unknown dependency, scaling by a constant, and a final comparison. I didn't add a preset, because I'd have had to invent all the numbers. I can build one with clearly labelled illustrative values if you'd like a worked example.</li></ul>
+<p>The sources note now lists ten items. The updated standalone file is <code>index.html</code>.</p>
+<p class="q">Prompt: Here is the last paper.</p>
+<p class="note">[Uploaded reference and Claude.ai synopsis: J. Zhang and D. Berleant, “Arithmetic on random variables: squeezing the envelopes with new joint distribution constraints,” Proceedings of the Fourth International Symposium on Imprecise Probabilities and Their Applications (ISIPTA 05), Pittsburgh, 2005, pp. 416–422.Further partial information about dependency: probabilities of single cells and groups of cells, of ranges of Z, and joint or conditional unimodality. Checked against Figs. 2–9. Table 3 gives P(Y in [0,1]) = 0.4, which Figs. 6 and 7 use, but Fig. 2 and Figs. 3–5, 8 and 9 were computed with 0.5.]</p>
+<p>Claude.ai: This is the unimodality paper the chapter pointed to. Every page has text, though page 4 is mostly figures.</p>
+<p>Now the controls: a constraints box, presets for Figs. 4, 7, 8 and 9 (each with the Y marginal that figure actually used), and a source entry.</p>
+<p>This last paper (Zhang &amp; Berleant, ISIPTA 2005) adds new kinds of partial information about dependency, and the tool now supports all of them. Once the right Y marginal is used for each figure, every one of its result figures reproduces exactly. I've updated the artifact.</p>
+<p><b>What I added:</b> a "Constraints on the joint distribution" box, used with unknown dependency or a known correlation. One constraint per line:</p>
+<ul><li><b>Single cells:</b> <code>p(1,1) = 0.16</code>, or a range such as <code>0.15 &lt;= p(1,1) &lt;= 0.17</code>.</li><li><b>Groups of cells:</b> <code>p(1,1) + p(2,1) + p(1,2) = 0.5</code>.</li><li><b>Ranges of Z:</b> <code>P(Z in [0,5]) = 0.5</code>, turned into the paper's two inequalities.</li><li><b>Joint mode:</b> <code>mode(i,j)</code>.</li><li><b>Conditional mode:</b> <code>xmode(i|j)</code> and <code>ymode(j|i)</code>.</li></ul>
+<p>With any of these present, unknown dependency is solved by linear programming instead of max-flow. Out-of-range cells, impossible constraints, and use with the wrong dependency setting each give a clear message. There are four presets, for Figs. 4, 7, 8 and 9.</p>
+<p><b>A discrepancy in the paper's data.</b> Table 3 gives P(Y ∈ [0, 1]) = 0.4, and Figs. 6 and 7 match that exactly. But Fig. 2 plots Y with 0.5/0.5, and Figs. 3, 4, 5, 8 and 9 only match with 0.5. With the 0.4 marginal, several values are off by exactly 0.1. For example, Fig. 3's left envelope reads 0.7 at 5, while 0.6 is the true maximum for Table 3 as printed. With the right marginal for each figure, all seven reproduce step for step. The presets use the marginal each figure used, and the sources note records the difference.</p>
+<p><b>Smaller points:</b></p>
+<ul><li><b>Notation:</b> Table 3 indexes cells as p(row = Y, column = X), but Table 2 and the sums in Section 4.1 swap the roles of x and y. So in my syntax, the paper's p23 is <code>p(3,2)</code>. The presets include comments saying so.</li><li><b>A limitation the paper acknowledges:</b> the paper says its translation of P(Z ∈ [0, 5]) = 0.5 is weaker than the fact itself. Since Z ≥ 0 here, that fact actually pins the CDF at exactly 0.5 at z = 5, but the resulting envelopes don't pass through that point. I've kept the published formulation.</li></ul>
+<p><b>The series as a whole.</b> That's eleven papers checked, all listed in the sources note. They reproduce exactly where they give enough data. The problems I found:</p>
+<ul><li>typos and rounding slips;</li><li>Fig. 11's caption in the challenge-problems paper, which describes the wrong a;</li><li>the two Y marginals in this paper;</li><li>the probable reversed reading in the robotics paper.</li></ul>
+<p>Beyond fixing my own bugs, the work added features from the papers that Statool lacked: rigorous f(x, y), distribution families with interval parameters, weighted information sources, confidence bands, partly independent mixtures, perfect dependence, mean-and-variance families, and now joint-distribution constraints.</p>
+<p><b>What's still open:</b></p>
+<ul><li><b>Infinite tails:</b> these would make the tail handling rigorous too. Today the family shapes trim 0.1% from each tail, and the bands and mean-and-variance bounds need a user-supplied range.</li><li><b>A worked robot example</b> with clearly labelled illustrative numbers.</li><li><b>A tighter treatment of P(Z </b><b>∈</b><b> [a, b])</b> than the paper's.</li></ul>
+<p>The final standalone file is <code>index.html</code>.</p>
+<p class="note">[Claude.ai appendix synopsis: Not from these papers: unknown dependency is solved here as a max-flow problem, which gives the same envelopes as the papers' linear programs much faster; f(x,y) is bounded on each cell with interval arithmetic, a mean-value form and branch and bound, where Statool assumed monotonicity; perfect dependence is applied to each input's p-box form; the third correlation option, a midpoint-covariance bound with a discretization error allowance, was added for this implementation; sample confidence bands use the Dvoretzky–Kiefer–Wolfowitz inequality with Massart's constant in place of Kolmogorov's asymptotic limits; and mode constraints compare average densities over cells of unequal size, which reduces to the ISIPTA paper's form when cells are equal.]</p>
+      </div>
+    </details></li>
+  </ol>
+  <p>Not from these papers: unknown dependency is solved here as a max-flow problem, which gives the same envelopes as the papers' linear programs much faster; f(x,y) is bounded on each cell with interval arithmetic, a mean-value form and branch and bound, where Statool assumed monotonicity; perfect dependence is applied to each input's p-box form; the third correlation option, a midpoint-covariance bound with a discretization error allowance, was added for this implementation; sample confidence bands use the Dvoretzky–Kiefer–Wolfowitz inequality with Massart's constant in place of Kolmogorov's asymptotic limits; and mode constraints compare average densities over cells of unequal size, which reduces to the ISIPTA paper's form when cells are equal.</p>
+</section>
+
+<script id="engine">
+/* ===== DEnv engine: runs in a Web Worker (and in the page as a fallback) ===== */
+var report=function(){};
+var EPS=1e-12;
+function opCell(op,a,b,f){
+  var l,h,c;
+  switch(op){
+  case'add':return[a.l+b.l,a.h+b.h];
+  case'sub':return[a.l-b.h,a.h-b.l];
+  case'mul':c=[a.l*b.l,a.l*b.h,a.h*b.l,a.h*b.h];return[Math.min.apply(0,c),Math.max.apply(0,c)];
+  case'div':if(b.l<=0&&b.h>=0)throw new Error('Y has an interval containing 0, so X ÷ Y is unbounded.');
+    c=[a.l/b.l,a.l/b.h,a.h/b.l,a.h/b.h];return[Math.min.apply(0,c),Math.max.apply(0,c)];
+  case'max':return[Math.max(a.l,b.l),Math.max(a.h,b.h)];
+  case'min':return[Math.min(a.l,b.l),Math.min(a.h,b.h)];
+  case'lt':return a.l>=b.h?[0,0]:a.h<b.l?[1,1]:[0,1];
+  case'le':return a.l>b.h?[0,0]:a.h<=b.l?[1,1]:[0,1];
+  case'gt':return a.h<=b.l?[0,0]:a.l>b.h?[1,1]:[0,1];
+  case'ge':return a.h<b.l?[0,0]:a.l>=b.h?[1,1]:[0,1];
+  case'expr':return f.range(a,b);
+  }
+  throw new Error('Unknown operation');
+}
+/* ---- f(x,y): parser, point and interval evaluation, branch and bound ----
+   Each cell range is an outer enclosure: interval arithmetic over sub-boxes, refined by bisection until the
+   enclosure is within about 1e-9 of values actually attained (or a work limit is reached, when it stays a
+   valid but wider enclosure). No monotonicity is assumed. Floating-point rounding is not directed. */
+function compileExpr(src){
+  var toks=[],re=/\s*(?:(\d+\.?\d*(?:e[+-]?\d+)?|\.\d+(?:e[+-]?\d+)?)|([a-z_][a-z0-9_]*)|(.))/gi,m,pos=0;
+  src=String(src);
+  while(pos<src.length){re.lastIndex=pos;m=re.exec(src);if(!m||m.index!==pos)break;pos=re.lastIndex;
+    if(m[1]!==undefined)toks.push({k:'n',v:parseFloat(m[1])});else if(m[2]!==undefined)toks.push({k:'w',v:m[2].toLowerCase()});
+    else if(m[3]!==undefined&&m[3].trim())toks.push({k:'o',v:m[3]})}
+  var i=0,F1={sqrt:1,exp:1,log:1,ln:1,abs:1,sin:1,cos:1,tan:1},F2={min:1,max:1,pow:1};
+  function peek(v){return i<toks.length&&toks[i].k==='o'&&toks[i].v===v}
+  function need(v){if(!peek(v))throw new Error('Expected "'+v+'" in f(x,y).');i++}
+  function expr(){var n=term();while(peek('+')||peek('-')){var o=toks[i++].v;n={t:o,a:n,b:term()}}return n}
+  function term(){var n=unary();while(peek('*')||peek('/')){var o=toks[i++].v;n={t:o,a:n,b:unary()}}return n}
+  function unary(){if(peek('-')){i++;return{t:'neg',a:unary()}}if(peek('+')){i++;return unary()}return power()}
+  function power(){var n=atom();if(peek('^')){i++;n={t:'^',a:n,b:unary()}}return n}
+  function atom(){var t=toks[i++];if(!t)throw new Error('f(x,y) ends too early.');
+    if(t.k==='n')return{t:'c',v:t.v};
+    if(t.k==='o'&&t.v==='('){var n=expr();need(')');return n}
+    if(t.k==='w'){if(t.v==='x'||t.v==='y')return{t:t.v};if(t.v==='pi')return{t:'c',v:Math.PI};if(t.v==='e')return{t:'c',v:Math.E};
+      if(F1[t.v]||F2[t.v]){need('(');var a=expr(),b=null;if(F2[t.v]){need(',');b=expr()}need(')');return{t:'f',f:t.v==='ln'?'log':t.v,a:a,b:b}}
+      throw new Error('Unknown name "'+t.v+'" in f(x,y).')}
+    throw new Error('Unexpected "'+t.v+'" in f(x,y).')}
+  var ast=expr();if(i<toks.length||pos<src.length)throw new Error('Could not read f(x,y) near "'+src.slice(pos||0).slice(0,12)+'".');
+  function pt(n,x,y){switch(n.t){case'c':return n.v;case'x':return x;case'y':return y;case'neg':return-pt(n.a,x,y);
+    case'+':return pt(n.a,x,y)+pt(n.b,x,y);case'-':return pt(n.a,x,y)-pt(n.b,x,y);case'*':return pt(n.a,x,y)*pt(n.b,x,y);
+    case'/':return pt(n.a,x,y)/pt(n.b,x,y);case'^':return Math.pow(pt(n.a,x,y),pt(n.b,x,y));
+    case'f':var u=pt(n.a,x,y);return n.b?Math[n.f](u,pt(n.b,x,y)):Math[n.f](u)}}
+  function dom(msg){throw new Error('f(x,y) is undefined or unbounded on part of a cell: '+msg+'.')}
+  function mul(a,b){return imul(a,b)}
+  function div(a,b){if(b[0]<=0&&b[1]>=0)dom('division by a range that includes 0');return imul(a,[1/b[1],1/b[0]])}
+  function powi(a,k){if(k===0)return[1,1];if(k<0)return div([1,1],powi(a,-k));
+    var l=Math.pow(a[0],k),h=Math.pow(a[1],k);if(k%2)return[l,h];if(a[0]>=0)return[l,h];if(a[1]<=0)return[h,l];return[0,Math.max(l,h)]}
+  function ln(a){if(a[0]<=0)dom('log of a value ≤ 0');return[Math.log(a[0]),Math.log(a[1])]}
+  function trig(a,f){var w=a[1]-a[0];if(w>=2*Math.PI)return[-1,1];var off=f==='cos'?0:Math.PI/2;
+    var v=[Math[f](a[0]),Math[f](a[1])],l=Math.min(v[0],v[1]),h=Math.max(v[0],v[1]);
+    var kmax=Math.ceil((a[0]-off)/Math.PI);for(var k=kmax;k*Math.PI+off<=a[1];k++){if(((k%2)+2)%2===0)h=1;else l=-1}return[l,h]}
+  function iv(n,X,Y){var a,b;switch(n.t){case'c':return[n.v,n.v];case'x':return X;case'y':return Y;
+    case'neg':a=iv(n.a,X,Y);return[-a[1],-a[0]];
+    case'+':a=iv(n.a,X,Y);b=iv(n.b,X,Y);return[a[0]+b[0],a[1]+b[1]];
+    case'-':a=iv(n.a,X,Y);b=iv(n.b,X,Y);return[a[0]-b[1],a[1]-b[0]];
+    case'*':return mul(iv(n.a,X,Y),iv(n.b,X,Y));
+    case'/':return div(iv(n.a,X,Y),iv(n.b,X,Y));
+    case'^':return ipow(iv(n.a,X,Y),iv(n.b,X,Y));
+    case'f':a=iv(n.a,X,Y);switch(n.f){
+      case'sqrt':if(a[0]<0)dom('square root of a negative value');return[Math.sqrt(a[0]),Math.sqrt(a[1])];
+      case'exp':return[Math.exp(a[0]),Math.exp(a[1])];case'log':return ln(a);
+      case'abs':return a[0]>=0?a:a[1]<=0?[-a[1],-a[0]]:[0,Math.max(-a[0],a[1])];
+      case'sin':case'cos':return trig(a,n.f);
+      case'tan':if(Math.floor((a[0]+Math.PI/2)/Math.PI)!==Math.floor((a[1]+Math.PI/2)/Math.PI))dom('tan near a pole');return[Math.tan(a[0]),Math.tan(a[1])];
+      case'min':b=iv(n.b,X,Y);return[Math.min(a[0],b[0]),Math.min(a[1],b[1])];
+      case'max':b=iv(n.b,X,Y);return[Math.max(a[0],b[0]),Math.max(a[1],b[1])];
+      case'pow':return ipow(a,iv(n.b,X,Y))}}}
+  function ipow(a,b){
+    if(b[0]===b[1]&&Math.round(b[0])===b[0])return powi(a,b[0]);
+    if(a[0]<0)dom('a negative base with a non-integer power');
+    if(a[0]===0){if(b[0]<=0)dom('0 raised to a power ≤ 0');var h0=Math.max(Math.pow(a[1],b[0]),Math.pow(a[1],b[1]));return[a[1]>0?0:0,h0]}
+    var e=imul(b,ln(a));return[Math.exp(e[0]),Math.exp(e[1])]}
+  /* interval value with interval gradient (forward differentiation), for the mean-value form */
+  var BAD=[-Infinity,Infinity];
+  function add(a,b){return[a[0]+b[0],a[1]+b[1]]}function neg(a){return[-a[1],-a[0]]}function hull(a,b){return[Math.min(a[0],b[0]),Math.max(a[1],b[1])]}
+  function sc(k,a){return k>=0?[k*a[0],k*a[1]]:[k*a[1],k*a[0]]}
+  function ok(g){return isFinite(g[0])&&isFinite(g[1])}
+  function dv(n,X,Y){var a,b,v,f;switch(n.t){case'c':return[[n.v,n.v],[0,0],[0,0]];case'x':return[X,[1,1],[0,0]];case'y':return[Y,[0,0],[1,1]];
+    case'neg':a=dv(n.a,X,Y);return[neg(a[0]),neg(a[1]),neg(a[2])];
+    case'+':a=dv(n.a,X,Y);b=dv(n.b,X,Y);return[add(a[0],b[0]),add(a[1],b[1]),add(a[2],b[2])];
+    case'-':a=dv(n.a,X,Y);b=dv(n.b,X,Y);return[add(a[0],neg(b[0])),add(a[1],neg(b[1])),add(a[2],neg(b[2]))];
+    case'*':a=dv(n.a,X,Y);b=dv(n.b,X,Y);return[mul(a[0],b[0]),add(mul(a[1],b[0]),mul(a[0],b[1])),add(mul(a[2],b[0]),mul(a[0],b[2]))];
+    case'/':a=dv(n.a,X,Y);b=dv(n.b,X,Y);v=div(a[0],b[0]);return[v,div(add(a[1],neg(mul(v,b[1]))),b[0]),div(add(a[2],neg(mul(v,b[2]))),b[0])];
+    case'^':return dpow(dv(n.a,X,Y),dv(n.b,X,Y),n.b);
+    case'f':a=dv(n.a,X,Y);switch(n.f){
+      case'exp':v=[Math.exp(a[0][0]),Math.exp(a[0][1])];return[v,mul(v,a[1]),mul(v,a[2])];
+      case'log':v=ln(a[0]);return[v,div(a[1],a[0]),div(a[2],a[0])];
+      case'sqrt':if(a[0][0]<0)dom('square root of a negative value');v=[Math.sqrt(a[0][0]),Math.sqrt(a[0][1])];
+        if(v[0]<=0)return[v,BAD,BAD];f=div([0.5,0.5],v);return[v,mul(f,a[1]),mul(f,a[2])];
+      case'sin':case'cos':v=trig(a[0],n.f);f=n.f==='sin'?trig(a[0],'cos'):neg(trig(a[0],'sin'));return[v,mul(f,a[1]),mul(f,a[2])];
+      case'tan':v=iv(n,X,Y);f=add([1,1],powi(v,2));return[v,mul(f,a[1]),mul(f,a[2])];
+      case'abs':v=iv(n,X,Y);if(a[0][0]>=0)return[v,a[1],a[2]];if(a[0][1]<=0)return[v,neg(a[1]),neg(a[2])];return[v,hull(a[1],neg(a[1])),hull(a[2],neg(a[2]))];
+      case'min':case'max':b=dv(n.b,X,Y);v=iv(n,X,Y);
+        var aw=n.f==='min'?a[0][1]<b[0][0]:a[0][0]>b[0][1],bw=n.f==='min'?b[0][1]<a[0][0]:b[0][0]>a[0][1];
+        if(aw)return[v,a[1],a[2]];if(bw)return[v,b[1],b[2]];return[v,hull(a[1],b[1]),hull(a[2],b[2])];
+      case'pow':return dpow(a,dv(n.b,X,Y),n.b)}}}
+  function dpow(a,b,nb){var v=ipow(a[0],b[0]);
+    if(nb.t==='c'&&Math.round(nb.v)===nb.v){var k=nb.v,f=sc(k,powi(a[0],k-1));if(k===0)return[v,[0,0],[0,0]];return[v,mul(f,a[1]),mul(f,a[2])]}
+    if(a[0][0]<=0)return[v,BAD,BAD];
+    var L=ln(a[0]),q=div(b[0],a[0]);return[v,mul(v,add(mul(b[1],L),mul(q,a[1]))),mul(v,add(mul(b[2],L),mul(q,a[2])))]}
+  function encl(X,Y){var r=iv(ast,X,Y);if(!isFinite(r[0])||!isFinite(r[1])||r[0]!==r[0]||r[1]!==r[1])dom('the value is not finite');
+    if(X[1]>X[0]||Y[1]>Y[0]){try{var d=dv(ast,X,Y);if(ok(d[1])&&ok(d[2])){var cx=(X[0]+X[1])/2,cy=(Y[0]+Y[1])/2,fc=pt(ast,cx,cy);
+      if(isFinite(fc)){var m=add(add([fc,fc],mul(d[1],[X[0]-cx,X[1]-cx])),mul(d[2],[Y[0]-cy,Y[1]-cy]));
+        if(m[0]>r[0])r=[m[0],r[1]];if(m[1]<r[1])r=[r[0],m[1]];if(r[1]<r[0])r=[r[0],r[0]]}}}catch(e){}}
+    return r}
+  function side(a,b,sgn){ /* sgn=+1: lower bound of f; sgn=-1: upper bound (as lower bound of -f) */
+    var best=Infinity,heap=[],done=Infinity,work=0,W0=[a.h-a.l||1,b.h-b.l||1];
+    function probe(X,Y){var xs=[X[0],(X[0]+X[1])/2,X[1]],ys=[Y[0],(Y[0]+Y[1])/2,Y[1]];
+      for(var u=0;u<3;u++)for(var v=0;v<3;v++){var z=sgn*pt(ast,xs[u],ys[v]);if(z===z&&isFinite(z)&&z<best)best=z}}
+    function push(X,Y){var r=encl(X,Y),lb=sgn>0?r[0]:-r[1];work++;
+      var tol=1e-9*Math.max(1,Math.abs(best));if(lb>=best-tol){if(lb<done)done=lb;return}
+      heap.push({X:X,Y:Y,lb:lb});var k=heap.length-1;while(k>0){var pk=(k-1)>>1;if(heap[pk].lb<=heap[k].lb)break;var t=heap[pk];heap[pk]=heap[k];heap[k]=t;k=pk}}
+    function pop(){var top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;var k=0;for(;;){var l=2*k+1,r=l+1,s=k;
+      if(l<heap.length&&heap[l].lb<heap[s].lb)s=l;if(r<heap.length&&heap[r].lb<heap[s].lb)s=r;if(s===k)break;var t=heap[s];heap[s]=heap[k];heap[k]=t;k=s}}return top}
+    probe([a.l,a.h],[b.l,b.h]);push([a.l,a.h],[b.l,b.h]);
+    while(heap.length&&work<4000){var tol=1e-9*Math.max(1,Math.abs(best));if(heap[0].lb>=best-tol)break;
+      var c=pop(),X=c.X,Y=c.Y;probe(X,Y);
+      if((X[1]-X[0])/W0[0]>=(Y[1]-Y[0])/W0[1]){var mx=(X[0]+X[1])/2;push([X[0],mx],Y);push([mx,X[1]],Y)}
+      else{var my=(Y[0]+Y[1])/2;push(X,[Y[0],my]);push(X,[my,Y[1]])}}
+    var lb=done;for(var k=0;k<heap.length;k++)if(heap[k].lb<lb)lb=heap[k].lb;
+    if(!isFinite(lb))lb=best;return sgn>0?lb:-lb}
+  /* test that f is usable at a typical point */
+  return{range:function(a,b){var lo=side(a,b,1),hi=side(a,b,-1);if(hi<lo)hi=lo;return[lo,hi]},point:function(x,y){return pt(ast,x,y)}};
+}
+function buildCells(q){
+  var X=q.X,Y=q.Y,f=q.op==='expr'?compileExpr(q.expr):null,cells=[];
+  for(var i=0;i<X.length;i++)for(var j=0;j<Y.length;j++){var z=opCell(q.op,X[i],Y[j],f);cells.push({i:i,j:j,l:z[0],h:z[1]})}
+  return cells;
+}
+function groupBy(cells,key,desc){
+  var s=cells.slice().sort(function(a,b){return desc?b[key]-a[key]:a[key]-b[key]}),g=[];
+  for(var k=0;k<s.length;k++){if(!g.length||Math.abs(s[k][key]-g[g.length-1].v)>1e-12*Math.max(1,Math.abs(s[k][key])))g.push({v:s[k][key],c:[]});g[g.length-1].c.push(s[k])}
+  return g;
+}
+/* independent: masses are products */
+function envIndependent(q,cells,W){
+  /* W(i,j) gives the fixed mass of cell (i,j); independence by default */
+  W=W||function(i,j){return q.X[i].p*q.Y[j].p};
+  var left=[],right=[],gl=groupBy(cells,'l'),gh=groupBy(cells,'h'),s=0,k,m;
+  for(k=0;k<gl.length;k++){for(m=0;m<gl[k].c.length;m++){var c=gl[k].c[m];s+=W(c.i,c.j)}left.push([gl[k].v,s])}
+  s=0;for(k=0;k<gh.length;k++){for(m=0;m<gh[k].c.length;m++){c=gh[k].c[m];s+=W(c.i,c.j)}right.push([gh[k].v,s])}
+  return{left:left,right:right};
+}
+function perfectMasses(X,Y,neg){
+  /* Perfect positive (negative) dependence, as in Regan, Ferson & Berleant: values at the same (opposite)
+     cumulative probability levels are paired. Inputs arrive in p-box form (see pboxForm), so ranking by low
+     bound also ranks by high bound; cell (i,j) gets the overlap of the probability ranges that interval i of X
+     and interval j of Y occupy. */
+  function ranges(D,rev){var o=D.map(function(d,i){return i}).sort(function(a,b){return D[a].l-D[b].l||D[a].h-D[b].h});if(rev)o.reverse();
+    var r=new Array(D.length),c=0;for(var k=0;k<o.length;k++){r[o[k]]=[c,c+D[o[k]].p];c+=D[o[k]].p}return r}
+  var rx=ranges(X,false),ry=ranges(Y,neg),M={};
+  return function(i,j){var a=Math.max(rx[i][0],ry[j][0]),b=Math.min(rx[i][1],ry[j][1]);return b>a+1e-15?b-a:0};
+}
+/* unknown dependency: incremental max flow on the bipartite transportation network */
+function Flow(a,b){
+  var n=a.length,m=b.length;this.N=n+m+2;this.s=n+m;this.t=n+m+1;this.n=n;
+  this.to=[];this.cap=[];this.adj=[];for(var u=0;u<this.N;u++)this.adj.push([]);
+  for(var i=0;i<n;i++)this.edge(this.s,i,a[i].p);
+  for(var j=0;j<m;j++)this.edge(n+j,this.t,b[j].p);
+  this.flow=0;
+}
+Flow.prototype.edge=function(u,v,c){this.adj[u].push(this.to.length);this.to.push(v);this.cap.push(c);this.adj[v].push(this.to.length);this.to.push(u);this.cap.push(0)};
+Flow.prototype.augment=function(){
+  var N=this.N,s=this.s,t=this.t,to=this.to,cap=this.cap,adj=this.adj;
+  for(;;){
+    var pe=new Int32Array(N).fill(-1),seen=new Uint8Array(N),qu=[s],h=0;seen[s]=1;
+    while(h<qu.length&&!seen[t]){var u=qu[h++],A=adj[u];for(var k=0;k<A.length;k++){var e=A[k],v=to[e];if(!seen[v]&&cap[e]>1e-14){seen[v]=1;pe[v]=e;qu.push(v)}}}
+    if(!seen[t])return;
+    var bt=Infinity,v2=t;while(v2!==s){var e2=pe[v2];if(cap[e2]<bt)bt=cap[e2];v2=to[e2^1]}
+    v2=t;while(v2!==s){e2=pe[v2];cap[e2]-=bt;cap[e2^1]+=bt;v2=to[e2^1]}
+    this.flow+=bt;
+  }
+};
+function envUnknown(q,cells){
+  var left=[],right=[],F=new Flow(q.X,q.Y),gl=groupBy(cells,'l'),k,m,n=q.X.length;
+  for(k=0;k<gl.length;k++){for(m=0;m<gl[k].c.length;m++)F.edge(gl[k].c[m].i,n+gl[k].c[m].j,2);F.augment();left.push([gl[k].v,Math.min(1,F.flow)])}
+  F=new Flow(q.X,q.Y);var gh=groupBy(cells,'h',true);
+  for(k=0;k<gh.length;k++){right.push([gh[k].v,Math.max(0,1-F.flow)]);for(m=0;m<gh[k].c.length;m++)F.edge(gh[k].c[m].i,n+gh[k].c[m].j,2);F.augment()}
+  right.reverse();
+  return{left:left,right:right};
+}
+/* known correlation: LP with marginal + covariance constraints, warm-started simplex */
+function imul(a,b){var c=[a[0]*b[0],a[0]*b[1],a[1]*b[0],a[1]*b[1]];return[Math.min.apply(0,c),Math.max.apply(0,c)]}
+function moments(D){
+  var ml=0,mh=0,mm=0,dd=0,k;for(k=0;k<D.length;k++){ml+=D[k].p*D[k].l;mh+=D[k].p*D[k].h;mm+=D[k].p*(D[k].l+D[k].h)/2}
+  var v=0;for(k=0;k<D.length;k++){var c=(D[k].l+D[k].h)/2-mm;v+=D[k].p*c*c;var w=(D[k].h-D[k].l)/2;dd+=D[k].p*w*w}
+  var sm=Math.sqrt(v),sd=Math.sqrt(dd);return{mu:[ml,mh],sd:[Math.max(0,sm-sd),sm+sd]};
+}
+function Simplex(rows,nv){
+  /* rows: {a:Float64Array(nv), b, t:'eq'|'le'|'ge'} ; adds slack & artificial columns */
+  var R=rows.length,ns=0,k;for(k=0;k<R;k++)if(rows[k].t!=='eq')ns++;
+  var N=nv+ns+R;this.R=R;this.N=N;this.nv=nv;this.T=[];this.basis=[];var si=nv;
+  for(k=0;k<R;k++){var r=new Float64Array(N+1),src=rows[k];r.set(src.a);var sg=1;
+    if(src.t==='le')r[si++]=1;else if(src.t==='ge')r[si++]=-1;
+    r[N]=src.b;if(src.b<0){for(var j=0;j<N+1;j++)r[j]=-r[j]}
+    r[nv+ns+k]=1;this.T.push(r);this.basis.push(nv+ns+k)}
+  this.art=nv+ns;this.allow=new Uint8Array(N).fill(1);
+}
+Simplex.prototype.pivot=function(pr,pc){
+  var T=this.T,R=T.length,N=this.N,row=T[pr],pv=row[pc],j,r;
+  for(j=0;j<=N;j++)row[j]/=pv;
+  for(r=0;r<R;r++){if(r===pr)continue;var f=T[r][pc];if(f===0)continue;var tr=T[r];for(j=0;j<=N;j++)tr[j]-=f*row[j]}
+  this.basis[pr]=pc;
+};
+Simplex.prototype.maximize=function(c){
+  var T=this.T,R=T.length,N=this.N,d=new Float64Array(N),j,r,it=0,degen=0;
+  for(j=0;j<N;j++)d[j]=c[j]||0;
+  for(r=0;r<R;r++){var cb=c[this.basis[r]]||0;if(cb)for(j=0;j<N;j++)d[j]-=cb*T[r][j]}
+  for(;;){
+    if(++it>50000)throw new Error('Simplex iteration limit reached.');
+    var bland=degen>40,pc=-1,best=1e-10;
+    for(j=0;j<N;j++)if(this.allow[j]&&d[j]>1e-10){if(bland){pc=j;break}if(d[j]>best){best=d[j];pc=j}}
+    if(pc<0)break;
+    var pr=-1,ratio=Infinity;
+    for(r=0;r<R;r++){var a=T[r][pc];if(a>1e-11){var q=T[r][N]/a;if(q<ratio-1e-13||(Math.abs(q-ratio)<=1e-13&&bland&&this.basis[r]<this.basis[pr])){ratio=q;pr=r}}}
+    if(pr<0)throw new Error('LP unbounded.');
+    degen=ratio<1e-13?degen+1:0;
+    var f=d[pc];this.pivot(pr,pc);var row=T[pr];for(j=0;j<N;j++)d[j]-=f*row[j];
+  }
+  var v=0;for(r=0;r<R;r++)v+=(c[this.basis[r]]||0)*T[r][N];return v;
+};
+Simplex.prototype.phase1=function(){
+  var c=new Float64Array(this.N);for(var j=this.art;j<this.N;j++)c[j]=-1;
+  var v=this.maximize(c);if(v<-1e-8)return false;
+  for(var r=this.T.length-1;r>=0;r--){if(this.basis[r]<this.art)continue;var pc=-1;
+    for(j=0;j<this.art;j++)if(Math.abs(this.T[r][j])>1e-9){pc=j;break}
+    if(pc>=0)this.pivot(r,pc);else{this.T.splice(r,1);this.basis.splice(r,1)}}
+  for(j=this.art;j<this.N;j++)this.allow[j]=0;
+  return true;
+};
+function envCorrelatedRows(q,cells,extra){
+  var X=q.X,Y=q.Y,n=X.length,m=Y.length,nv=n*m,rows=[],i,j;
+  for(i=0;i<n;i++){var a=new Float64Array(nv);for(j=0;j<m;j++)a[i*m+j]=1;rows.push({a:a,b:X[i].p,t:'eq'})}
+  for(j=0;j<m-1;j++){a=new Float64Array(nv);for(i=0;i<n;i++)a[i*m+j]=1;rows.push({a:a,b:Y[j].p,t:'eq'})}
+  rows=rows.concat(q.jcRows||[],extra);
+  var sx=new Simplex(rows,nv);
+  if(!sx.phase1())throw new Error('The constraints on the joint distribution cannot all hold with these marginals.');
+  return lpEnvelopes(sx,cells,m);
+}
+function envCorrelated(q,cells){
+  var X=q.X,Y=q.Y,n=X.length,m=Y.length,nv=n*m,rows=[],i,j,k;
+  for(i=0;i<n;i++){var a=new Float64Array(nv);for(j=0;j<m;j++)a[i*m+j]=1;rows.push({a:a,b:X[i].p,t:'eq'})}
+  for(j=0;j<m-1;j++){a=new Float64Array(nv);for(i=0;i<n;i++)a[i*m+j]=1;rows.push({a:a,b:Y[j].p,t:'eq'})}
+  if(q.jcRows)rows=rows.concat(q.jcRows);
+  var et=q.et||(q.method==='rig'?'rig':'int');
+  if(et!=='rig'){
+    /* Berleant & Zhang. E_g = mu_u*mu_v + rho*sqrt(var_u*var_v) (Reliable Computing 10, eq. 13), an interval
+       when rho or the moments are intervals. Moments are entered, or taken from the marginals either as
+       midpoint values (IEEE Trans. Reliability 53) or as interval bounds (Reliable Computing 10, step 1).
+       The tableau gives E_t = sum p_ij*[u_i*v_j] (eq. 14), or sum p_ij*mid(u_i*v_j) (eq. 17). E_g and E_t
+       must overlap (eqs. 15-16, 18): sum p*low(u_i v_j) <= high(E_g), sum p*high(u_i v_j) >= low(E_g). */
+    var Eg=null,E0;
+    if(q.exy)E0=q.exy;   /* E(XY) bounded directly (Reliability Eng. & System Safety 2004, Section 2.2.1) */
+    else{
+      var mA=momInt(X,q.momsrc),mB=momInt(Y,q.momsrc),M0=q.mom||{};
+      var mux=M0.mx||mA.mu,vx=M0.vx||mA.v,muy=M0.my||mB.mu,vy=M0.vy||mB.v;
+      if(vx[1]<0||vy[1]<0)throw new Error('Variances cannot be negative.');
+      vx=[Math.max(0,vx[0]),vx[1]];vy=[Math.max(0,vy[0]),vy[1]];
+      var SG=imul(vx,vy);SG=[Math.sqrt(SG[0]),Math.sqrt(SG[1])];var MM=imul(mux,muy);
+      Eg=function(r1,r2){var t=imul([r1,r2],SG);return[MM[0]+t[0],MM[1]+t[1]]};E0=Eg(q.rlo,q.rhi);
+    }
+    var L0=new Float64Array(nv),U0=new Float64Array(nv);
+    for(i=0;i<n;i++)for(j=0;j<m;j++){var pr0=imul([X[i].l,X[i].h],[Y[j].l,Y[j].h]);
+      if(et==='mid'){L0[i*m+j]=U0[i*m+j]=(pr0[0]+pr0[1])/2}else{L0[i*m+j]=pr0[0];U0[i*m+j]=pr0[1]}}
+    var base0=rows.slice();
+    if(isFinite(E0[1]))rows.push({a:L0,b:E0[1],t:'le'});if(isFinite(E0[0]))rows.push({a:U0,b:E0[0],t:'ge'});   /* an infinite bound is no constraint */
+    var sp=new Simplex(rows,nv);
+    if(!sp.phase1()){
+      var sr=new Simplex(base0,nv);if(!sr.phase1())throw new Error('The constraints on the joint distribution cannot all hold with these marginals.');var cL=new Float64Array(sr.N),cU=new Float64Array(sr.N);
+      for(k=0;k<nv;k++){cL[k]=-L0[k];cU[k]=U0[k]}
+      var minL=-sr.maximize(cL),maxU=sr.maximize(cU),f1=null,f2=null;
+      if(!Eg)throw new Error('E(XY) in ['+E0[0]+', '+E0[1]+'] is inconsistent with these marginals: the tableau allows E(XY) from about '+(+minL.toPrecision(4))+' to '+(+maxU.toPrecision(4))+'.');
+      for(k=-1000;k<=1000;k++){var r=k/1000,e=Eg(r,r);if(e[1]>=minL-1e-9&&e[0]<=maxU+1e-9){if(f1===null)f1=r;f2=r}}
+      throw new Error('Correlation ['+q.rlo+', '+q.rhi+'] is inconsistent with these marginals and moments. '+(f1===null?'No correlation in [−1, 1] is consistent with them.':'With them, feasible ρ is about ['+f1.toFixed(3)+', '+f2.toFixed(3)+'].'));
+    }
+    return lpEnvelopes(sp,cells,m);
+  }
+  /* Write X = M + D, where M is the cell midpoint and |D| <= half-width. The midpoint
+     covariance sum p_ij*mx_i*my_j - E[M]E[M'] is linear in p. Its distance from cov(X,Y)
+     is at most sM*sD' + sD*sM' + sD*sD', and cov(X,Y) = rho*sdX*sdY. Together these give
+     a sound pair of linear constraints. */
+  var mx=moments(X),my=moments(Y),rho=[q.rlo,q.rhi];
+  function mid(D){var mu=0,v=0,d=0,k;for(k=0;k<D.length;k++)mu+=D[k].p*(D[k].l+D[k].h)/2;for(k=0;k<D.length;k++){var c=(D[k].l+D[k].h)/2-mu,w=(D[k].h-D[k].l)/2;v+=D[k].p*c*c;d+=D[k].p*w*w}return{mu:mu,sm:Math.sqrt(v),sd:Math.sqrt(d)}}
+  var a1=mid(X),b1=mid(Y),del=a1.sm*b1.sd+a1.sd*b1.sm+a1.sd*b1.sd;
+  var S=imul(rho,imul(mx.sd,my.sd)),base=a1.mu*b1.mu;
+  var M=new Float64Array(nv);
+  for(i=0;i<n;i++)for(j=0;j<m;j++)M[i*m+j]=((X[i].l+X[i].h)/2)*((Y[j].l+Y[j].h)/2);
+  rows.push({a:M,b:base+S[1]+del,t:'le'});rows.push({a:M.slice(),b:base+S[0]-del,t:'ge'});
+  var sx=new Simplex(rows,nv);
+  if(!sx.phase1())throw new Error('No joint distribution of these marginals has a correlation in ['+q.rlo+', '+q.rhi+'].');
+  return lpEnvelopes(sx,cells,m);
+}
+function momInt(D,src){
+  var k,mu=0,v=0;
+  if(src!=='int'){for(k=0;k<D.length;k++)mu+=D[k].p*(D[k].l+D[k].h)/2;for(k=0;k<D.length;k++){var c=(D[k].l+D[k].h)/2-mu;v+=D[k].p*c*c}return{mu:[mu,mu],v:[v,v]}}
+  /* naive interval evaluation of E(u) and E(u^2) - E(u)^2, as in Reliable Computing 10, eq. 12 */
+  var e1=[0,0],e2=[0,0];
+  for(k=0;k<D.length;k++){var l=D[k].l,h=D[k].h,p=D[k].p;e1[0]+=p*l;e1[1]+=p*h;
+    e2[0]+=p*(l<=0&&h>=0?0:Math.min(l*l,h*h));e2[1]+=p*Math.max(l*l,h*h)}
+  var sq=e1[0]<=0&&e1[1]>=0?[0,Math.max(e1[0]*e1[0],e1[1]*e1[1])]:[Math.min(e1[0]*e1[0],e1[1]*e1[1]),Math.max(e1[0]*e1[0],e1[1]*e1[1])];
+  return{mu:e1,v:[e2[0]-sq[1],e2[1]-sq[0]]};
+}
+function midMom(D){var mu=0,v=0,k;for(k=0;k<D.length;k++)mu+=D[k].p*(D[k].l+D[k].h)/2;for(k=0;k<D.length;k++){var c=(D[k].l+D[k].h)/2-mu;v+=D[k].p*c*c}return{mu:mu,v:v}}
+function lpEnvelopes(sx,cells,m){
+  var k,t,ce,c=new Float64Array(sx.N),left=[],right=[],gl=groupBy(cells,'l'),gh=groupBy(cells,'h',true),tot=gl.length+gh.length,done=0;
+  for(k=0;k<gl.length;k++){for(t=0;t<gl[k].c.length;t++){ce=gl[k].c[t];c[ce.i*m+ce.j]=1}left.push([gl[k].v,Math.min(1,Math.max(0,sx.maximize(c)))]);if(++done%8===0)report(done/tot)}
+  c=new Float64Array(sx.N);
+  for(k=0;k<gh.length;k++){right.push([gh[k].v,Math.min(1,Math.max(0,1-sx.maximize(c)))]);for(t=0;t<gh[k].c.length;t++){ce=gh[k].c[t];c[ce.i*m+ce.j]=1}if(++done%8===0)report(done/tot)}
+  right.reverse();
+  return{left:left,right:right};
+}
+/* envelopes -> intervals by horizontal stripes */
+function stripes(env,maxn){
+  var H=[0],k;env.left.forEach(function(p){H.push(p[1])});env.right.forEach(function(p){H.push(p[1])});
+  H.sort(function(a,b){return a-b});var U=[0];for(k=1;k<H.length;k++)if(H[k]-U[U.length-1]>1e-10)U.push(H[k]);
+  if(1-U[U.length-1]>1e-10)U.push(1);
+  function at(list,h){for(var i=0;i<list.length;i++)if(list[i][1]>=h-1e-10)return list[i][0];return list[list.length-1][0]}
+  var S=[];for(k=1;k<U.length;k++)S.push({l:at(env.left,U[k]),h:at(env.right,U[k]),p:U[k]-U[k-1]});
+  if(maxn&&S.length>maxn){var G=[],acc=0,cur=null,step=1/maxn;
+    for(k=0;k<S.length;k++){if(!cur)cur={l:S[k].l,h:S[k].h,p:0};cur.h=Math.max(cur.h,S[k].h);cur.l=Math.min(cur.l,S[k].l);cur.p+=S[k].p;acc+=S[k].p;
+      if(acc>=step*(G.length+1)-1e-12||k===S.length-1){G.push(cur);cur=null}}
+    S=G}
+  return S;
+}
+function pboxForm(D){
+  /* the input's own envelopes, re-tiled so that low and high bounds are both sorted (Regan, Ferson & Berleant).
+     Perfect dependence is defined on this form, so it depends only on the envelopes, not on how the
+     input's low bounds happen to be paired with its high bounds. */
+  var l=D.map(function(d){return[d.l,d.p]}).sort(function(a,b){return a[0]-b[0]}),h=D.map(function(d){return[d.h,d.p]}).sort(function(a,b){return a[0]-b[0]}),s=0,k;
+  for(k=0;k<l.length;k++){s+=l[k][1];l[k][1]=s}s=0;for(k=0;k<h.length;k++){s+=h[k][1];h[k][1]=s}
+  return stripes({left:l,right:h},0);
+}
+function mixSteps(a,b,w){
+  var xs=a.map(function(p){return p[0]}).concat(b.map(function(p){return p[0]})).sort(function(u,v){return u-v}),out=[],i=0,j=0,fa=0,fb=0;
+  for(var k=0;k<xs.length;k++){var x=xs[k];if(out.length&&out[out.length-1][0]===x)continue;
+    while(i<a.length&&a[i][0]<=x){fa=a[i][1];i++}while(j<b.length&&b[j][0]<=x){fb=b[j][1];j++}out.push([x,w*fa+(1-w)*fb])}
+  return out;
+}
+/* Constraints on the joint distribution (Zhang & Berleant, ISIPTA 2005). Cells are p(i,j): X interval i, Y interval j,
+   numbered from 1 in each operand's list. Lines may be:
+     linear relations in cells, e.g. 0.15 <= p(1,1) <= 0.17  or  p(1,1)+p(2,1)+p(1,2) = 0.5
+     P(Z in [a,b]) relations: cells inside [a,b] sum to at most the upper value, cells meeting [a,b] to at least the lower (Section 3.2.2)
+     mode(i,j): the joint density's mode is in cell (i,j), so its average density is at least that of every other cell (Section 4.1)
+     xmode(i|j): given Y in interval j, X's conditional mode is in X interval i; ymode(j|i) likewise (Section 4.2)
+   Average densities use cell areas (or X or Y widths); where a width is 0, plain probabilities are compared, as in the paper. */
+function jointConstraints(text,X,Y,cells){
+  var n=X.length,m=Y.length,rows=[],lines=String(text||'').split(/[\n;]+/);
+  function cell(i,j,ln){i=+i;j=+j;if(!(i>=1&&i<=n&&j>=1&&j<=m))throw new Error('Line "'+ln+'": p('+i+','+j+') is outside the tableau (X has '+n+' intervals, Y has '+m+').');return (i-1)*m+(j-1)}
+  function vec(){return new Float64Array(n*m)}
+  function side(str,ln){str=str.trim();var pz=str.match(/^P\s*\(\s*Z\s+in\s*\[\s*([-+0-9.eE]+)\s*,\s*([-+0-9.eE]+)\s*\]\s*\)$/i);
+    if(pz)return{pz:[+pz[1],+pz[2]]};
+    var a=vec(),c=0,re=/\s*([+-])?\s*(?:([0-9.]+(?:e[-+]?\d+)?)\s*\*?\s*)?(p\s*\(\s*(\d+)\s*,\s*(\d+)\s*\))?/gi,pos=0,mm,any=false;
+    while(pos<str.length){re.lastIndex=pos;mm=re.exec(str);if(!mm||mm.index!==pos||re.lastIndex===pos)throw new Error('Could not read "'+str+'" in line "'+ln+'".');pos=re.lastIndex;
+      var sg=mm[1]==='-'?-1:1,k=mm[2]!==undefined?+mm[2]:1;if(mm[3]){a[cell(mm[4],mm[5],ln)]+=sg*k;any=true}else if(mm[2]!==undefined)c+=sg*k;else if(mm[1])throw new Error('Could not read "'+str+'" in line "'+ln+'".')}
+    return{a:a,c:c,lin:any}}
+  function addRow(a,b,op){var t=op==='='?'eq':(op==='<='||op==='<')?'le':'ge';rows.push({a:a,b:b,t:t})}
+  function rel(L,op,R,ln){
+    if(L.pz||R.pz){var flip=!!R.pz,P=flip?R.pz:L.pz,o=R.pz?{'<=':'>=','<':'>','>=':'<=','>':'<','=':'='}[op]:op,K=flip?L:R;
+      if(K.pz||K.lin)throw new Error('Line "'+ln+'": compare P(Z in [a,b]) with a number.');
+      var inside=vec(),meet=vec();cells.forEach(function(z){var k=z.i*m+z.j;if(z.l>=P[0]&&z.h<=P[1])inside[k]=1;if(z.h>=P[0]&&z.l<=P[1])meet[k]=1});
+      if(o!=='>='&&o!=='>')addRow(inside,K.c,'<=');if(o!=='<='&&o!=='<')addRow(meet,K.c,'>=');return}
+    var a=vec();for(var k=0;k<n*m;k++)a[k]=L.a[k]-R.a[k];if(!L.lin&&!R.lin)throw new Error('Line "'+ln+'" has no cell p(i,j) in it.');addRow(a,R.c-L.c,op)}
+  function dens(i,j,mode){var w=mode==='x'?X[i].h-X[i].l:mode==='y'?Y[j].h-Y[j].l:(X[i].h-X[i].l)*(Y[j].h-Y[j].l);return w}
+  lines.forEach(function(raw){var ln=raw.replace(/#.*/,'').trim();if(!ln)return;var mm;
+    if((mm=ln.match(/^mode\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)$/i))){var a0=cell(mm[1],mm[2],ln),i0=+mm[1]-1,j0=+mm[2]-1,A0=dens(i0,j0),zero=false,i,j;
+      for(i=0;i<n;i++)for(j=0;j<m;j++)if(!(dens(i,j)>0))zero=true;
+      for(i=0;i<n;i++)for(j=0;j<m;j++){if(i===i0&&j===j0)continue;var a=vec();a[a0]=zero?1:dens(i,j);a[i*m+j]=zero?-1:-A0;rows.push({a:a,b:0,t:'ge'})}return}
+    if((mm=ln.match(/^([xy])mode\s*\(\s*(\d+)\s*\|\s*(\d+)\s*\)$/i))){var ax=mm[1].toLowerCase()==='x',ii=ax?+mm[2]:+mm[3],jj=ax?+mm[3]:+mm[2],k0=cell(ii,jj,ln);ii--;jj--;
+      var cnt=ax?n:m,ws=[],zz=false;for(var t=0;t<cnt;t++){var w=ax?X[t].h-X[t].l:Y[t].h-Y[t].l;ws.push(w);if(!(w>0))zz=true}
+      for(t=0;t<cnt;t++){if(t===(ax?ii:jj))continue;var b=vec(),kk=ax?t*m+jj:ii*m+t;b[k0]=zz?1:ws[t];b[kk]=zz?-1:-ws[ax?ii:jj];rows.push({a:b,b:0,t:'ge'})}return}
+    var parts=ln.split(/(<=|>=|=|<|>)/);
+    if(parts.length===3)rel(side(parts[0],ln),parts[1],side(parts[2],ln),ln);
+    else if(parts.length===5){var mid=side(parts[2],ln);rel(side(parts[0],ln),parts[1],mid,ln);rel(mid,parts[3],side(parts[4],ln),ln)}
+    else throw new Error('Could not read the constraint "'+ln+'".')});
+  return rows;
+}
+function compute(q){
+  if(q.dep==='pos'||q.dep==='neg')q={X:pboxForm(q.X),Y:pboxForm(q.Y),op:q.op,expr:q.expr,dep:q.dep};
+  var t0=Date.now(),cells=buildCells(q),env;
+  var jc=(q.jc&&String(q.jc).replace(/#.*/g,'').trim())?jointConstraints(q.jc,q.X,q.Y,cells):null;
+  if(jc&&q.dep!=='unk'&&q.dep!=='cor')throw new Error('Constraints on the joint distribution apply with unknown dependency or a known correlation.');
+  q.jcRows=jc;
+  if(jc&&q.dep==='unk')env=envCorrelatedRows(q,cells,[]);
+  else if(q.dep==='ind')env=envIndependent(q,cells);
+  else if(q.dep==='pos'||q.dep==='neg')env=envIndependent(q,cells,perfectMasses(q.X,q.Y,q.dep==='neg'));
+  else if(q.dep==='mix'){
+    /* Berleant & Goodman-Strauss 1998, Section 7: a share w of sample pairs is independent and the rest has
+       unknown dependency, so each bound is the w-weighted average of the two bounds */
+    var w=Math.min(1,Math.max(0,+q.w)),A=envIndependent(q,cells),B=envUnknown(q,cells);
+    env={left:mixSteps(A.left,B.left,w),right:mixSteps(A.right,B.right,w)};
+  }
+  else if(q.dep==='unk')env=envUnknown(q,cells);
+  else env=envCorrelated(q,cells);
+  env.cells=cells.length;env.ms=Date.now()-t0;
+  return env;
+}
+</script>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const st={X:[],Y:[],Z:null,view:{X:'h',Y:'h'},src:{X:{},Y:{}},nsrc:{X:1,Y:1},wsum:{X:1,Y:1},w1:{X:1,Y:1},weq:{X:true,Y:true},busy:false};
+const fmt=v=>{if(!isFinite(v))return String(v);if(Math.abs(v)<1e-12)v=0;const a=Math.abs(v);return a!==0&&(a<1e-3||a>=1e5)?v.toExponential(3):(+v.toPrecision(5)).toString()};
+
+/* ---------- distributions ---------- */
+const erf=x=>{const t=1/(1+0.3275911*Math.abs(x)),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return x>=0?y:-y};
+const ncdf=z=>0.5*(1+erf(z/Math.SQRT2));
+const ninv=p=>{const a=[-39.69683028665376,220.9460984245205,-275.9285104469687,138.357751867269,-30.66479806614716,2.506628277459239],b=[-54.47609879822406,161.5858368580409,-155.6989798598866,66.80131188771972,-13.28068155288572],c=[-0.007784894002430293,-0.3223964580411365,-2.400758277161838,-2.549732539343734,4.374664141464968,2.938163982698783],d=[0.007784695709041462,0.3224671290700398,2.445134137142996,3.754408661907416];
+  if(p<0.02425){const q=Math.sqrt(-2*Math.log(p));return(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)}
+  if(p>1-0.02425){const q=Math.sqrt(-2*Math.log(1-p));return-(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)}
+  const q=p-0.5,r=q*q;return(((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1)};
+const DISTS={
+  normal:{name:'Normal',ps:[['μ',5],['σ',1]],cdf:(x,[m,s])=>ncdf((x-m)/s),q:(p,[m,s])=>m+s*ninv(p),unb:1},
+  lognormal:{name:'Lognormal',ps:[['μ of ln',0],['σ of ln',0.5]],cdf:(x,[m,s])=>x<=0?0:ncdf((Math.log(x)-m)/s),q:(p,[m,s])=>Math.exp(m+s*ninv(p)),unb:1},
+  uniform:{name:'Uniform',ps:[['low',1],['high',3]],cdf:(x,[a,b])=>x<=a?0:x>=b?1:(x-a)/(b-a),q:(p,[a,b])=>a+p*(b-a)},
+  triangular:{name:'Triangular',ps:[['low',0],['mode',1],['high',3]],cdf:(x,[a,c,b])=>x<=a?0:x>=b?1:x<=c?(x-a)**2/((b-a)*(c-a)):1-(b-x)**2/((b-a)*(b-c)),q:(p,[a,c,b])=>{const f=(c-a)/(b-a);return p<f?a+Math.sqrt(p*(b-a)*(c-a)):b-Math.sqrt((1-p)*(b-a)*(b-c))}},
+  exponential:{name:'Exponential',ps:[['rate',1]],cdf:(x,[r])=>x<=0?0:1-Math.exp(-r*x),q:(p,[r])=>-Math.log(1-p)/r,unb:1},
+  interval:{name:'Interval constant',ps:[['low',2],['high',2.5]],box:1},
+  /* families with interval parameters: every member's quantile is monotone in each parameter,
+     so the envelope of the family at each probability level is found at the parameter-box corners */
+  mvfam:{name:'Any distribution with given mean and variance',ps:[['mean low',10],['mean high',10],['variance at most',5],['range low',-5],['range high',25]],mv:1},
+  normfam:{name:'Normal family (interval μ, σ)',ps:[['μ low',4.5],['μ high',5.5],['σ low',0.8],['σ high',1.2]],fam:[[0,1],[2,3]],q:(p,[m,s])=>m+s*ninv(p),unb:1},
+  lognfam:{name:'Lognormal family (interval μ, σ of ln)',ps:[['μ low',0],['μ high',1],['σ low',0.1],['σ high',0.5]],fam:[[0,1],[2,3]],q:(p,[m,s])=>Math.exp(m+s*ninv(p)),unb:1},
+  trifam:{name:'Triangular family (interval low, mode, high)',ps:[['low min',90],['low max',100],['mode min',150],['mode max',160],['high min',200],['high max',210]],fam:[[0,1],[2,3],[4,5]],
+    q:(p,[a,c,b])=>{c=Math.min(Math.max(c,a),b);if(b<=a)return a;const f=(c-a)/(b-a);return p<f?a+Math.sqrt(p*(b-a)*(c-a)):b-Math.sqrt((1-p)*(b-a)*(b-c))}}
+};
+function discretize(s){
+  const D=DISTS[s.type],P=s.p.map(Number),n=Math.max(1,Math.min(200,Math.round(s.n)||1));
+  if(D.box){if(!(P[1]>=P[0]))throw new Error('High must be at least low.');return[{l:P[0],h:P[1],p:1}]}
+  if(D.mv){
+    /* Every distribution on [a,b] with mean in [m1,m2] and variance at most V (Berleant & Anderson, DEnv tutorial,
+       Fig. 1.4). Cantelli's one-sided bounds: F(x) <= V/(V+(m1-x)^2) for x < m1, F(x) >= (x-m2)^2/(V+(x-m2)^2)
+       for x > m2. These are sharp without a range; with one they remain valid. The staircases are rounded outward. */
+    const [m1,m2,V,a,b]=P;
+    if(!(a<m1&&m1<=m2&&m2<b))throw new Error('Need range low < mean low ≤ mean high < range high.');
+    if(!(V>0))throw new Error('Variance must be positive.');
+    const xs=new Set();for(let k=0;k<=n;k++)xs.add(a+(b-a)*k/n);xs.add(m1);xs.add(m2);const g=[...xs].sort((u,v)=>u-v);
+    const U=x=>x>=m1?1:V/(V+(m1-x)**2),Lo=x=>x<=m2?0:(x-m2)**2/(V+(x-m2)**2);
+    const left=[],right=[];
+    for(let k=0;k<g.length-1;k++){left.push([g[k],U(g[k+1])]);const lv=Lo(g[k]);if(lv>0)right.push([g[k],lv])}
+    right.push([b,1]);
+    return norm(stripes({left,right},0).filter(d=>d.p>1e-12));
+  }
+  if(D.fam){
+    for(const [i,j] of D.fam)if(!(P[j]>=P[i]))throw new Error('In '+D.name+', each high value must be at least its low value.');
+    if(s.type!=='trifam'&&!(P[2]>=0))throw new Error('σ cannot be negative.');
+    if(s.type==='trifam'&&!(P[5]>P[0]))throw new Error('The highest value must exceed the lowest.');
+    const tr=D.unb?Math.max(1e-6,Math.min(0.2,(+s.trim||0.1)/100)):0,corners=[[]];
+    for(const [i,j] of D.fam){const nx=[];for(const c of corners)for(const v of[P[i],P[j]])nx.push(c.concat(v));corners.splice(0,corners.length,...nx)}
+    const lvl=k=>tr+(1-2*tr)*k/n,qs=k=>corners.map(c=>D.q(lvl(k),c));
+    const out=[];let prev=qs(0);
+    for(let k=0;k<n;k++){const next=qs(k+1);const l=Math.min(...prev),h=Math.max(...next);if(!isFinite(l)||!isFinite(h))throw new Error('Check the parameters of '+D.name+'.');out.push({l,h,p:1/n});prev=next}
+    return out;
+  }
+  const tr=D.unb?Math.max(1e-6,Math.min(0.2,(+s.trim||0.1)/100)):0;
+  const lo=D.q(tr,P),hi=D.q(1-tr,P);
+  if(!isFinite(lo)||!isFinite(hi)||!(hi>lo))throw new Error('Check the parameters of '+D.name+'.');
+  let out=[];
+  if(s.method==='prob'){const e=[];for(let k=0;k<=n;k++)e.push(k===0?lo:k===n?hi:D.q(tr+(1-2*tr)*k/n,P));for(let k=0;k<n;k++)out.push({l:e[k],h:e[k+1],p:1/n})}
+  else{const w=(hi-lo)/n;for(let k=0;k<n;k++){const l=lo+k*w,h=k===n-1?hi:lo+(k+1)*w;out.push({l,h,p:Math.max(0,D.cdf(h,P)-D.cdf(l,P))})}}
+  return norm(out);
+}
+function norm(D){const s=D.reduce((a,d)=>a+d.p,0);if(!(s>0))throw new Error('Total probability is zero.');return D.filter(d=>d.p>0).map(d=>({l:d.l,h:d.h,p:d.p/s}))}
+function toIdf(D){return D.length+',0\n'+D.map(d=>fmt(d.l)+','+fmt(d.h)+','+(+d.p.toPrecision(8))).join('\n')}
+function parseIdf(txt,name){
+  const L=txt.trim().split(/\r?\n/).map(s=>s.trim()).filter(Boolean).map(s=>s.split(/[,\s]+/).filter(Boolean).map(Number));
+  if(!L.length)throw new Error('The text is empty.');
+  if(/\.smp$/i.test(name||'')||L.every(r=>r.length<=2)&&!(L.length>1&&L.slice(1).every(r=>r.length===3))){
+    let R=L;if(R[0].length===2&&R[0][1]===0&&R.length-1===R[0][0])R=R.slice(1);
+    return norm(R.map(r=>{if(r.some(isNaN))throw new Error('Could not read a number.');return{l:r[0],h:r[0],p:r.length>1?r[1]:1}}));
+  }
+  let R=L;if(L[0].length===2)R=L.slice(1);
+  return norm(R.map((r,k)=>{if(r.length<3||r.some(isNaN))throw new Error('Line '+(k+2)+' needs low,high,probability.');if(r[1]<r[0])throw new Error('Line '+(k+2)+': high is below low.');return{l:r[0],h:r[1],p:r[2]}}));
+}
+function cdfEnv(D){const l=D.map(d=>[d.l,d.p]).sort((a,b)=>a[0]-b[0]),r=D.map(d=>[d.h,d.p]).sort((a,b)=>a[0]-b[0]);let s=0;l.forEach(p=>{s+=p[1];p[1]=s});s=0;r.forEach(p=>{s+=p[1];p[1]=s});return{left:l,right:r}}
+function evalStep(list,v){let F=0;for(const p of list){if(p[0]<=v+1e-12*Math.max(1,Math.abs(v)))F=p[1];else break}return F}
+
+/* ---------- plotting ---------- */
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+const css=n=>{probe.style.color='var('+n+')';return getComputedStyle(probe).color||'#000'};
+function nice(lo,hi,k){const sp=(hi-lo)||1,raw=sp/k,mag=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].map(m=>m*mag).find(s=>s>=raw);const t=[];for(let v=Math.ceil(lo/st)*st;v<=hi+st*1e-9;v+=st)t.push(+v.toPrecision(12));return t}
+function setup(cv){const r=cv.getBoundingClientRect(),dp=devicePixelRatio||1;cv.width=Math.round(r.width*dp);cv.height=Math.round(r.height*dp);const g=cv.getContext('2d');g.setTransform(dp,0,0,dp,0,0);return{g,W:r.width,H:r.height}}
+function frame(cv,x0,x1,y1,ylab){
+  const {g,W,H}=setup(cv),m={l:40,r:10,t:8,b:24},iw=W-m.l-m.r,ih=H-m.t-m.b;
+  const pad=(x1-x0)*0.04||0.5;x0-=pad;x1+=pad;
+  const X=v=>m.l+(v-x0)/(x1-x0)*iw,Y=v=>m.t+ih-(v/y1)*ih;
+  g.fillStyle=css('--panel');g.fillRect(0,0,W,H);
+  g.strokeStyle=css('--line');g.fillStyle=css('--mute');g.lineWidth=1;g.font='12px Inter,sans-serif';
+  g.textAlign='center';for(const t of nice(x0,x1,Math.max(3,Math.floor(iw/80)))){g.beginPath();g.moveTo(X(t),m.t);g.lineTo(X(t),m.t+ih);g.globalAlpha=.4;g.stroke();g.globalAlpha=1;g.fillText(fmt(t),X(t),H-6)}
+  g.textAlign='right';for(const t of nice(0,y1,4)){g.beginPath();g.moveTo(m.l,Y(t));g.lineTo(m.l+iw,Y(t));g.globalAlpha=.4;g.stroke();g.globalAlpha=1;g.fillText(fmt(t),m.l-5,Y(t)+4)}
+  return{g,X,Y,m,iw,ih,x0,x1,W,H};
+}
+function drawEnv(cv,env,info){
+  const xs=env.left.map(p=>p[0]).concat(env.right.map(p=>p[0])),x0=Math.min(...xs),x1=Math.max(...xs);
+  const f=frame(cv,x0,x1,1),{g,X,Y}=f;
+  const path=(list,col)=>{g.strokeStyle=col;g.lineWidth=2;g.beginPath();g.moveTo(X(f.x0),Y(0));let F=0;for(const [v,h] of list){g.lineTo(X(v),Y(F));g.lineTo(X(v),Y(h));F=h}g.lineTo(X(f.x1),Y(F));g.stroke()};
+  path(env.right,css('--blue'));path(env.left,css('--red'));
+  if(info&&info.hx!=null){g.strokeStyle=css('--mute');g.setLineDash([4,4]);g.lineWidth=1;g.beginPath();g.moveTo(X(info.hx),f.m.t);g.lineTo(X(info.hx),f.m.t+f.ih);g.stroke();g.setLineDash([])}
+  cv._f=f;
+}
+function drawHist(cv,D,sel){
+  const x0=Math.min(...D.map(d=>d.l)),x1=Math.max(...D.map(d=>d.h)),span=(x1-x0)||1;
+  const den=D.map(d=>d.h>d.l?d.p/(d.h-d.l):null),finite=den.filter(v=>v!=null),ymax=(finite.length?Math.max(...finite):0)*1.12||1;
+  const f=frame(cv,x0,x1,ymax),{g,X,Y}=f;
+  D.forEach((d,k)=>{g.fillStyle=k===sel?css('--red'):css('--ink');g.globalAlpha=D.length>1&&overl(D,k)?.55:.9;
+    if(den[k]==null){g.globalAlpha=1;g.fillRect(X(d.l)-1.5,Y(ymax*Math.min(1,d.p*3)),3,Y(0)-Y(ymax*Math.min(1,d.p*3)))}
+    else{const w=Math.max(1,X(d.h)-X(d.l)-(D.length<80?1:0));g.fillRect(X(d.l),Y(den[k]),w,Y(0)-Y(den[k]))}});
+  g.globalAlpha=1;cv._f=f;cv._den=den;cv._ymax=ymax;
+}
+function overl(D,k){const a=D[k];return D.some((b,j)=>j!==k&&b.l<a.h&&a.l<b.h)}
+
+/* ---------- operand panes ---------- */
+const SRC_DEF={X:{type:'normal',p:[5,1],n:24,trim:0.1,method:'width'},Y:{type:'uniform',p:[1,3],n:24,trim:0.1,method:'width'}};
+function srcUI(k){
+  const s=st.src[k],D=DISTS[s.type]||DISTS.normal;
+  const opts=Object.entries(DISTS).map(([v,d])=>`<option value="${v}"${v===s.type?' selected':''}>${d.name}</option>`).join('')+`<option value="custom"${s.type==='custom'?' selected':''}>Custom (edited)</option>`;
+  let h=`<label>Shape<select id="${k}type">${opts}</select></label>`;
+  if(s.type!=='custom'){
+    h+=D.ps.map((p,i)=>`<label>${p[0]}<input type="number" step="any" id="${k}p${i}" value="${s.p[i]??p[1]}"></label>`).join('');
+    if(D.fam||D.mv)h+=`<label>Intervals<input type="number" id="${k}n" min="1" max="200" value="${s.n}"></label>`;
+    else if(!D.box)h+=`<label>Intervals<input type="number" id="${k}n" min="1" max="200" value="${s.n}"></label><label>Spacing<select id="${k}m"><option value="width"${s.method==='width'?' selected':''}>Equal width</option><option value="prob"${s.method==='prob'?' selected':''}>Equal probability</option></select></label>`;
+    if(D.unb)h+=`<label>Tail trim %<input type="number" step="any" id="${k}tr" value="${s.trim}"></label>`;
+    h+=`<button id="${k}go">Discretize</button><label class="chk"><span><input type="checkbox" id="${k}add"> Add as another source, weight</span></label><label>&nbsp;<input type="number" id="${k}w" value="1" min="0" step="any" aria-label="Weight of the added source" style="width:5em"></label>`;
+  }else h+=`<span style="align-self:center">Drag bars in histogram view to reshape, or edit the .idf text.</span>`;
+  $(k+'s').innerHTML=h;
+  $(k+'type').onchange=e=>{const t=e.target.value;if(t==='custom')return;
+    const add=$(k+'add')?.checked,w=$(k+'w')?.value;st.src[k]={...st.src[k],type:t,p:DISTS[t].ps.map(p=>p[1])};srcUI(k);
+    if(add){$(k+'add').checked=true;if(w)$(k+'w').value=w;status('Set the parameters of the new source for '+k+', then press Discretize to add it.')}else applySrc(k)};
+  if(s.type!=='custom')$(k+'go').onclick=()=>applySrc(k);
+}
+function readSrc(k){const s=st.src[k],D=DISTS[s.type];s.p=D.ps.map((p,i)=>+$(k+'p'+i).value);if(!D.box){s.n=+$(k+'n').value;if(!D.fam&&!D.mv)s.method=$(k+'m').value}if(D.unb)s.trim=+$(k+'tr').value}
+function addSource(k,D,w=1){
+  /* combining sources of information (Berleant & Zhang, Reliability Eng. & System Safety 2004, Sections 2.1 and 2.4;
+     unequal credibility as in Berleant & Anderson, IEEE SMC 2007, Fig. 4): with total weight W already combined,
+     old masses are scaled by W/(W+w) and the new source's by w/(W+w) */
+  const n=st.nsrc[k]||1,W=st.wsum[k]||1,eq=(st.weq[k]!==false)&&w===(st.w1[k]??1);
+  setDist(k,st[k].map(d=>({...d,p:d.p*W/(W+w)})).concat(D.map(d=>({...d,p:d.p*w/(W+w)}))));
+  st.nsrc[k]=n+1;st.wsum[k]=W+w;st.weq[k]=eq;drawPane(k);save();
+}
+function applySrc(k){try{readSrc(k);const D=discretize(st.src[k]),add=$(k+'add')&&$(k+'add').checked;
+  const w=+$(k+'w').value;
+  if(add&&st[k].length){if(!(w>0))throw new Error('The weight must be greater than 0.');addSource(k,D,w);status(k+' now combines '+st.nsrc[k]+(st.weq[k]?' equally credible':' weighted')+' sources ('+st[k].length+' intervals).')}
+  else{setDist(k,D);st.w1[k]=w>0?w:1;st.wsum[k]=st.w1[k];status('Discretized '+k+' into '+st[k].length+' intervals.')}}catch(e){status(e.message,1)}}
+function setDist(k,D,custom){st[k]=D;st.nsrc[k]=1;st.wsum[k]=1;st.w1[k]=1;st.weq[k]=true;if(custom){st.src[k]={...st.src[k],type:'custom'};srcUI(k)}$(k+'t').value=toIdf(D);const mg=$(k+'msg');if(mg)mg.textContent='';drawPane(k);save()}
+function drawPane(k){
+  const D=st[k],cv=$(k+'c');if(!D.length)return;
+  if(st.view[k]==='h')drawHist(cv,D,cv._sel);else drawEnv(cv,cdfEnv(D));
+  const lo=Math.min(...D.map(d=>d.l)),hi=Math.max(...D.map(d=>d.h)),ml=D.reduce((a,d)=>a+d.p*d.l,0),mh=D.reduce((a,d)=>a+d.p*d.h,0);
+  $(k+'r').textContent=`${D.length} intervals${st.nsrc[k]>1?' from '+st.nsrc[k]+(st.weq[k]?' equally credible':' weighted')+' sources':''} · support [${fmt(lo)}, ${fmt(hi)}] · mean in [${fmt(ml)}, ${fmt(mh)}]`;
+}
+['X','Y'].forEach(k=>{
+  $(k+'h').onclick=()=>{st.view[k]='h';$(k+'h').ariaPressed='true';$(k+'e').ariaPressed='false';drawPane(k)};
+  $(k+'e').onclick=()=>{st.view[k]='e';$(k+'e').ariaPressed='true';$(k+'h').ariaPressed='false';drawPane(k)};
+  $(k+'a').onclick=()=>{try{setDist(k,parseIdf($(k+'t').value),1);say(k,k+' set from text.')}catch(e){say(k,e.message,1)}};
+  $(k+'cp').onclick=()=>copy($(k+'t').value);
+  $(k+'band').onclick=()=>{try{
+    /* Berleant & Cheng's tool bounded a CDF estimated from samples (Kolmogorov 1941). Here the band is
+       F_n ± eps with eps = sqrt(ln(2/alpha)/(2n)) (DKW inequality, Massart's constant), clipped to [0,1] and
+       closed by the known range, then tiled into intervals. */
+    /* samples typed into the box are used without pressing Apply text first */
+    const txt=$(k+'t').value,D=txt.trim()!==toIdf(st[k]).trim()?parseIdf(txt):st[k];
+    if(!D.every(d=>d.l===d.h))throw new Error('Make band works on samples, but '+k+' holds '+D.length+' intervals rather than sample values. Load a .smp file, or replace the text above with one sample value per line, then press Make band again.');
+    /* each line's probability is a count of observations: equal weights are one sample each, and a weight that is a
+       whole multiple of the smallest stands for that many repeated samples; other weights have no sample size */
+    const pm=Math.min(...D.map(d=>d.p)),N=Math.round(1/pm),cnt=D.map(d=>d.p*N);
+    if(!(N>=1)||cnt.some(c=>Math.abs(c-Math.round(c))>1e-6*Math.max(1,c)))throw new Error('Make band needs a count of observations: give each sample its own line with equal probability, or use probabilities that are whole multiples of the smallest one (a value seen twice gets twice the probability).');
+    const xs=D.flatMap((d,i)=>Array(Math.round(cnt[i])).fill(d.l)).sort((a,b)=>a-b),n=xs.length,cl=+$(k+'cl').value/100,lo=+$(k+'rl').value,hi=+$(k+'rh').value;
+    if(!(cl>0&&cl<1))throw new Error('Confidence level must be between 0 and 100%.');
+    if($(k+'rl').value===''||$(k+'rh').value===''||!(lo<=xs[0]&&hi>=xs[n-1]))throw new Error('Enter a range that contains every possible value (at least ['+fmt(xs[0])+', '+fmt(xs[n-1])+']).');
+    const eps=Math.sqrt(Math.log(2/(1-cl))/(2*n)),L=[[lo,Math.min(1,eps)]],R=[];
+    xs.forEach((x,i)=>{L.push([x,Math.min(1,(i+1)/n+eps)]);if((i+1)/n-eps>0)R.push([x,(i+1)/n-eps])});R.push([hi,1]);
+    const mono=a=>{const o=[];for(const p of a){if(o.length&&o[o.length-1][0]===p[0])o[o.length-1][1]=Math.max(o[o.length-1][1],p[1]);else o.push(p)}return o};
+    setDist(k,stripes({left:mono(L),right:mono(R)},0),1);st.view[k]='e';$(k+'e').ariaPressed='true';$(k+'h').ariaPressed='false';drawPane(k);
+    say(k,k+': '+(cl*100)+'% confidence band from '+n+' samples (±'+fmt(eps)+'), '+st[k].length+' intervals. The plot now shows the band\'s envelopes.')}catch(e){say(k,e.message,1)}};
+  $(k+'half').onclick=()=>{setDist(k,st[k].flatMap(d=>d.h>d.l?[{l:d.l,h:(d.l+d.h)/2,p:d.p/2},{l:(d.l+d.h)/2,h:d.h,p:d.p/2}]:[d]),1);say(k,'Split each interval of '+k+' in two, with half the probability each ('+st[k].length+' intervals).')};
+  $(k+'f').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{setDist(k,parseIdf(await f.text(),f.name),1);say(k,'Loaded '+f.name+' into '+k+'.')}catch(err){say(k,err.message,1)}e.target.value=''};
+  const cv=$(k+'c');let drag=-1;
+  const hit=ev=>{const f=cv._f;if(!f||st.view[k]!=='h')return-1;const r=cv.getBoundingClientRect(),x=f.x0+(ev.clientX-r.left-f.m.l)/f.iw*(f.x1-f.x0);for(let i=st[k].length-1;i>=0;i--){const d=st[k][i];if(d.h>d.l&&x>=d.l&&x<=d.h)return i}return-1};
+  const setH=ev=>{const f=cv._f,r=cv.getBoundingClientRect(),d=st[k][drag];let y=(f.m.t+f.ih-(ev.clientY-r.top))/f.ih*cv._ymax;y=Math.max(0,y);d.p=y*(d.h-d.l);drawHist(cv,st[k],drag)};
+  cv.onpointerdown=ev=>{drag=hit(ev);if(drag<0)return;cv._sel=drag;cv.setPointerCapture(ev.pointerId);setH(ev)};
+  cv.onpointermove=ev=>{if(drag>=0)setH(ev);else if(st.view[k]==='h')cv.style.cursor=hit(ev)>=0?'ns-resize':'default'};
+  cv.onpointerup=cv.onpointercancel=()=>{if(drag<0)return;drag=-1;cv._sel=undefined;try{setDist(k,norm(st[k]),1);status('Reshaped '+k+' and renormalized to total probability 1.')}catch(e){status(e.message,1)}};
+});
+
+/* ---------- compute ---------- */
+let worker=null;
+try{worker=new Worker(URL.createObjectURL(new Blob([$('engine').textContent+'\nreport=function(p){postMessage({prog:p})};onmessage=function(e){try{postMessage({ok:1,r:compute(e.data)})}catch(err){postMessage({ok:0,err:err.message})}}'],{type:'text/javascript'})))}catch(e){worker=null}
+const OPNAME={add:'X + Y',sub:'X − Y',mul:'X × Y',div:'X ÷ Y',max:'max(X, Y)',min:'min(X, Y)',lt:'X < Y',le:'X ≤ Y',gt:'X > Y',ge:'X ≥ Y'};
+const DEPNAME={mix:'partly independent',unk:'unknown dependency',cor:'correlation in [',ind:'independent',pos:'perfect positive dependence',neg:'perfect negative dependence'};
+let job=0;
+function run(op){
+  if(op==='cmp')op=$('cmp').value;
+  const dep=document.querySelector('input[name=dep]:checked').value;
+  const num=i=>{const v=$(i).value.trim();if(v==='')return null;const a=v.split(/[,;\s]+/).filter(Boolean).map(Number);if(a.length>2||a.some(isNaN))throw new Error('Could not read the '+$(i).previousSibling.textContent+' field: use a number or two numbers such as 3, 3.1.');return a.length===1?[a[0],a[0]]:[Math.min(a[0],a[1]),Math.max(a[0],a[1])]};
+  const q={X:st.X,Y:st.Y,op,expr:$('expr').value,dep,rlo:+$('rlo').value,rhi:+$('rhi').value,et:$('cet').value,momsrc:$('cmom').value,mom:null,w:+$('mixw').value,jc:$('jc').value};
+  if(q.jc.replace(/#.*/g,'').trim()&&dep==='unk'&&st.X.length*st.Y.length>2500)return status('With constraints on the joint distribution, unknown dependency is solved by linear programming; use at most about 50 × 50 intervals.',1);
+  if(dep==='mix'&&!(q.w>=0&&q.w<=1))return status('The independent share must be between 0 and 1.',1);
+  if(dep==='cor'){try{q.mom={mx:num('mux'),vx:num('vx'),my:num('muy'),vy:num('vy')};
+    const t=$('exy').value.trim();if(t){const a=t.split(/[,;\s]+/).filter(Boolean).map(v=>/^[+]?(inf|infinity|∞)$/i.test(v)?Infinity:/^-(inf|infinity|∞)$/i.test(v)?-Infinity:Number(v));
+      if(a.length<1||a.length>2||a.some(v=>v!==v))throw new Error('Could not read the E(XY) field: use a number or two numbers such as 0.465, inf.');
+      q.exy=a.length===1?[a[0],a[0]]:[Math.min(a[0],a[1]),Math.max(a[0],a[1])]}}catch(e){return status(e.message,1)}}
+  if(dep==='cor'){if(!(q.rlo>=-1&&q.rhi<=1&&q.rlo<=q.rhi))return status('Correlation range must satisfy −1 ≤ low ≤ high ≤ 1.',1);
+    if(st.X.length*st.Y.length>2500)return status('Correlation mode solves a linear program per envelope point; use at most about 50 × 50 intervals (now '+st.X.length+' × '+st.Y.length+').',1)}
+  const label=(op==='expr'?'f(x,y) = '+q.expr:OPNAME[op])+' · '+(dep==='cor'?(q.exy?'E(XY) in ['+q.exy[0]+', '+q.exy[1]+']':'ρ in ['+q.rlo+', '+q.rhi+']')+({int:', interval E_t',mid:', midpoint E_t',rig:', midpoint covariance bound'}[q.et]):(dep==='unk'&&q.jc.replace(/#.*/g,'').trim())?'unknown dependency with joint constraints':dep==='mix'?(q.w*100).toFixed(0)+'% independent, '+((1-q.w)*100).toFixed(0)+'% unknown dependency':DEPNAME[dep]);
+  const id=++job;status('Performing '+label+'…');
+  const done=r=>{if(id!==job)return;st.Z={env:r,label,op,cmp:/^(lt|le|gt|ge)$/.test(op)};showZ();status('Done: '+label+'\n'+r.cells+' tableau cells · '+r.ms+' ms')};
+  const fail=m=>{if(id===job)status(m,1)};
+  if(worker){worker.onmessage=e=>{const d=e.data;if('prog'in d){if(id===job)status('Performing '+label+'… '+Math.round(d.prog*100)+'%');return}d.ok?done(d.r):fail(d.err)};worker.postMessage(q)}
+  else setTimeout(()=>{try{done(compute(q))}catch(e){fail(e.message)}},20);
+}
+document.querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>run(b.dataset.op));
+function showZ(hx){
+  const Z=st.Z;if(!Z)return;drawEnv($('Zc'),Z.env,{hx});
+  $('Zop').textContent=Z.label;
+  const S=stripes(Z.env,0),ml=S.reduce((a,d)=>a+d.p*d.l,0),mh=S.reduce((a,d)=>a+d.p*d.h,0);
+  const lo=Z.env.left[0][0],hi=Z.env.right[Z.env.right.length-1][0];
+  let t=`Support [${fmt(lo)}, ${fmt(hi)}] · mean in [${fmt(ml)}, ${fmt(mh)}]`;
+  if(Z.cmp){const pl=1-evalStep(Z.env.left,0.5),ph=1-evalStep(Z.env.right,0.5);t=`P(${OPNAME[Z.op]}) is between ${fmt(Math.max(0,pl))} and ${fmt(Math.min(1,ph))}. `+t}
+  $('Zstats').textContent=t;
+  const mx=Math.max(4,Math.min(400,+$('maxn').value||64));$('Zt').value=toIdf(stripes(Z.env,mx));query();
+}
+function query(){const Z=st.Z;if(!Z)return;const v=+$('qv').value;$('qa').textContent=`is between ${fmt(evalStep(Z.env.right,v))} and ${fmt(evalStep(Z.env.left,v))}`}
+$('qv').oninput=query;
+$('Zc').onpointermove=ev=>{const cv=$('Zc'),f=cv._f;if(!f||!st.Z)return;const r=cv.getBoundingClientRect(),x=f.x0+(ev.clientX-r.left-f.m.l)/f.iw*(f.x1-f.x0);
+  $('Zr').textContent=`At z = ${fmt(x)}: P(Z ≤ z) is between ${fmt(evalStep(st.Z.env.right,x))} (right, black) and ${fmt(evalStep(st.Z.env.left,x))} (left, red).`;showZ(x)};
+$('Zc').onpointerleave=()=>showZ();
+$('Zcp').onclick=()=>copy($('Zt').value);
+function zTo(k){if(!st.Z)return status('Compute a result first.',1);const mx=Math.max(4,Math.min(400,+$('maxn').value||64));setDist(k,stripes(st.Z.env,mx),1);status('Moved Z into '+k+' as '+st[k].length+' intervals.')}
+$('zx').onclick=()=>zTo('X');$('zy').onclick=()=>zTo('Y');
+$('swap').onclick=()=>{[st.X,st.Y]=[st.Y,st.X];[st.src.X,st.src.Y]=[st.src.Y,st.src.X];srcUI('X');srcUI('Y');setDist('X',st.X);setDist('Y',st.Y);status('Swapped X and Y.')};
+function status(m,err){const s=$('status');s.textContent=m;s.className=err?'err':''}
+/* messages from an operand's text section also appear beside its buttons, since the status box can be off screen */
+function say(k,m,err){status(m,err);const e=$(k+'msg');if(e){e.textContent=m;e.className='msg'+(err?' err':'')}}
+async function copy(t){try{await navigator.clipboard.writeText(t);status('Copied to clipboard.')}catch(e){status('Copy was blocked; select the text and copy it by hand.',1)}}
+
+/* ---------- presets ---------- */
+function arcsine(a,b,n){const D=[];for(let k=0;k<n;k++){const l=a+(b-a)*k/n,h=a+(b-a)*(k+1)/n,F=x=>2/Math.PI*Math.asin(Math.sqrt((x-a)/(b-a)));D.push({l,h,p:F(h)-F(l)})}return norm(D)}
+function setDep(v){$({unk:'depU',cor:'depC',ind:'depI',pos:'depP',neg:'depN',mix:'depM'}[v]).checked=true}
+const PRESETS={
+  fig8:()=>{st.src.X={...SRC_DEF.X,type:'custom'};st.src.Y={...SRC_DEF.Y,type:'custom'};srcUI('X');srcUI('Y');
+    setDist('X',[{l:1,h:3,p:.2},{l:3,h:4,p:.3},{l:4,h:5,p:.3},{l:5,h:7,p:.2}]);setDist('Y',[{l:2,h:5,p:.4},{l:5,h:7,p:.3},{l:7,h:8,p:.2},{l:8,h:9,p:.1}]);setDep('unk');$('qv').value=11;run('mul')},
+  fig7:()=>{for(const k of['X','Y']){st.src[k]={type:'uniform',p:[-3,5],n:40,trim:0.1,method:'width'};srcUI(k);
+    const D=[],n=40;for(let i=0;i<n;i++){const l=-3+8*i/n,h=-3+8*(i+1)/n;D.push({l,h,p:ncdf(h-1)-ncdf(l-1)})}const s=D.reduce((a,d)=>a+d.p,0),add=(1-s)/n;D.forEach(d=>d.p+=add);setDist(k,norm(D),1)}
+    setDep('unk');$('qv').value=0;run('mul')},
+  fig5:()=>{st.src.X={...SRC_DEF.X,type:'custom'};srcUI('X');setDist('X',arcsine(6,9,30));st.src.Y={type:'uniform',p:[7.4,7.6],n:30,trim:0.1,method:'width'};srcUI('Y');applySrc('Y');setDep('unk');$('qv').value=7.6;run('max')},
+  rc41:()=>rcPreset([[1,1,.5],[100,100,.5]],[[1,1,.5],[100,100,.5]],'cor','add',150),
+  rc5:()=>rcPreset([[0,2,.5],[99,101,.5]],[[0,2,.5],[99,101,.5]],'cor','add',150),
+  rct1:()=>rcPreset([[0,4,.1],[4,5,.8],[5,9,.1]],[[1,2,.2],[2,3,.5],[3,4,.3]],'ind','div',1.1),
+  is4:()=>isPreset(.5,'p(1,1) = 0.16   # paper p11: Y interval 1, X interval 1'),
+  is7:()=>isPreset(.4,'P(Z in [0,5]) = 0.5'),
+  is8:()=>isPreset(.5,'mode(3,2)   # paper z23: Y interval 2, X interval 3'),
+  is9:()=>isPreset(.5,'xmode(3|2)   # given Y in interval 2, X has its mode in interval 3'),
+  ch5:()=>{for(const k of['X','Y'])st.src[k]={...SRC_DEF[k],type:'custom'};srcUI('X');srcUI('Y');
+    setDist('X',[10,11,12,13,14].map((l,i)=>({l,h:l+1,p:[.1,.2,.4,.2,.1][i]})));
+    setDist('Y',[5,6,7,8,9,10,11,12,13,14].map((l,i)=>({l,h:l+1,p:[.05,.06,.08,.1,.21,.21,.1,.08,.06,.05][i]})));setDep('unk');$('qv').value=17;run('add')},
+  ch14:()=>{st.src.X={type:'mvfam',p:[10,10,5,-5,25],n:200,trim:0.1,method:'width'};srcUI('X');setDist('X',discretize(st.src.X));
+    st.src.Y={type:'interval',p:[0,0],n:1,trim:0.1,method:'width'};srcUI('Y');setDist('Y',discretize(st.src.Y));st.view.X='e';$('Xe').ariaPressed='true';$('Xh').ariaPressed='false';drawPane('X');setDep('ind');$('qv').value=12;run('add')},
+  smp1:()=>{
+    /* Illustrative data for the confidence-band feature, not from any of the papers: 30 values drawn once from a
+       lognormal with median 8 (seed fixed), rounded to 0.1. The range [0, 20] is an assumed physical limit. */
+    const xs=[7.4,9.3,7.5,7.3,6.1,7.5,11.2,9.1,10.9,8.6,9.0,8.5,4.9,10.3,9.3,9.3,4.8,4.7,6.1,7.0,8.8,7.9,9.4,6.6,8.8,9.0,6.6,13.4,9.5,11.5];
+    st.src.X={...SRC_DEF.X,type:'custom'};srcUI('X');setDist('X',xs.map(x=>({l:x,h:x,p:1/xs.length})));
+    st.src.Y={type:'interval',p:[0,0],n:1,trim:0.1,method:'width'};srcUI('Y');setDist('Y',discretize(st.src.Y));
+    st.view.X='e';$('Xe').ariaPressed='true';$('Xh').ariaPressed='false';drawPane('X');
+    $('Xcl').value=95;$('Xrl').value=0;$('Xrh').value=20;const d=$('Xs').nextElementSibling;if(d)d.open=true;
+    setDep('ind');$('qv').value=8;run('add');
+    say('X','X holds 30 illustrative sample values (not from a paper), and the range is set to [0, 20]. Press Make band for a 95% confidence band, then + to carry it into Z.')},
+  dk1:()=>diskPreset([0.033,0.047]),dk2:()=>diskPreset([0.037,0.043]),
+  gs2:()=>gsPreset('ind'),gs64:()=>gsPreset('unk'),gs7:()=>gsPreset('mix'),
+  cp1:()=>cpPreset([[0.1,1]],[[0,1]],'ind'),
+  cp2a:()=>cpPreset([[0.1,1]],[[0.6,0.8],[0.4,0.85],[0.2,0.9],[0,1]],'ind'),
+  cp3a:()=>cpPreset([[0.5,0.7],[0.3,0.8],[0.1,1]],[[0.6,0.6],[0.4,0.85],[0.2,0.9],[0,1]],'ind'),
+  cp3c:()=>cpPreset(CP3C_A,CP3C_B,'unk'),
+  cp3hi:()=>cpPreset(CP3C_A,CP3C_B,'cor','0.465, inf'),
+  cp3lo:()=>cpPreset(CP3C_A,CP3C_B,'cor','-inf, 0.09'),
+  cp4:()=>cpPreset([[0.1,1]],[{type:'lognfam',p:[0,1,0.1,0.5]}],'ind'),
+  cp5a:()=>cpPreset([[0.5,0.7],[0.3,0.8],[0.1,1]],[{type:'lognfam',p:[0.6,0.8,0.3,0.4]},{type:'lognfam',p:[0.2,0.9,0.2,0.45]},{type:'lognfam',p:[0,1,0.1,0.5]}],'ind'),
+  cp6:()=>cpPreset([[0.1,1]],[{type:'lognfam',p:[0.5,0.5,0.5,0.5]}],'ind'),
+  eq1:()=>rcPreset([[1,2,.5],[2,4,.5]],[[2,3,.25],[3,4,.5],[4,5,.25]],'ind','add',4.5),
+  rel1:()=>relPreset(false,-0.7,'min'),rel2:()=>relPreset(true,-0.6,'min'),rel3:()=>relPreset(false,null,'max'),
+  fig6:()=>{st.src.X={...SRC_DEF.X,type:'custom'};srcUI('X');setDist('X',arcsine(6,9,20));st.src.Y={type:'uniform',p:[6,9],n:20,trim:0.1,method:'width'};srcUI('Y');applySrc('Y');setDep('cor');$('rlo').value=-1;$('rhi').value=-0.97;$('qv').value=7.5;run('min')}
+};
+/* Challenge problems of Oberkampf et al., Reliability Eng. & System Safety 85 (2004), as solved by Berleant & Zhang:
+   y = (a+b)^a, with each equally credible source of information about a or b given equal probability */
+const CP3C_A=[[0.8,1],[0.5,0.7],[0.1,0.4]],CP3C_B=[[0.8,1],[0.5,0.7],[0.1,0.4],[0,0.2]];
+function isPreset(py1,jc){
+  /* Zhang & Berleant, ISIPTA 2005, Table 3. The paper's p_rc is Y row r, X column c, so p23 is p(3,2) here.
+     Table 3 gives P(Y in [0,1]) = 0.4, as Figs. 6 and 7 use; Fig. 2 and Figs. 3-5, 8 and 9 use 0.5. */
+  for(const k of['X','Y'])st.src[k]={...SRC_DEF[k],type:'custom'};srcUI('X');srcUI('Y');
+  setDist('X',[{l:0,h:1,p:.2},{l:3,h:4,p:.4},{l:5,h:6,p:.4}]);setDist('Y',[{l:0,h:1,p:py1},{l:3,h:4,p:+(1-py1).toFixed(10)}]);
+  $('jc').value=jc;setDep('unk');$('qv').value=6;run('add');
+}
+function diskPreset(rin){
+  /* Berleant, Interval Computations 1993 No. 2, Section 6: t = free space / (inflow rate - deletion rate).
+     Free space is normal within [60, 80] MB with mean 70; the paper gives no standard deviation, so 10/3 is
+     used (so that [60, 80] is ±3σ). Y is the net fill rate, the interval inflow - [0.007, 0.012]. */
+  st.src.X={type:'normal',p:[70,10/3],n:8,trim:0.135,method:'width'};srcUI('X');setDist('X',discretize(st.src.X));
+  st.src.Y={type:'interval',p:[+(rin[0]-0.012).toFixed(6),+(rin[1]-0.007).toFixed(6)],n:1,trim:0.1,method:'width'};srcUI('Y');setDist('Y',discretize(st.src.Y));
+  setDep('ind');$('qv').value=2500;run('div');
+}
+function gsPreset(dep){
+  /* Berleant & Goodman-Strauss, Reliable Computing 4 (1998), Figure 2 */
+  for(const k of['X','Y'])st.src[k]={...SRC_DEF[k],type:'custom'};srcUI('X');srcUI('Y');
+  setDist('X',[{l:1,h:2,p:.5},{l:2,h:4,p:.5}]);setDist('Y',[{l:2,h:3,p:.25},{l:3,h:4,p:.5},{l:4,h:5,p:.25}]);
+  $('mixw').value=0.5;setDep(dep);$('qv').value=4;run('mul');
+}
+function cpPreset(a,b,dep,exy){
+  for(const k of['X','Y'])st.src[k]={...SRC_DEF[k],type:'custom'};
+  setDist('X',a.map(([l,h])=>({l,h,p:1/a.length})));
+  if(Array.isArray(b[0]))setDist('Y',b.map(([l,h])=>({l,h,p:1/b.length})));
+  else{b.forEach((f,i)=>{const D=discretize({type:f.type,p:f.p,n:40,trim:0.1});if(i===0)setDist('Y',D);else addSource('Y',D)});
+    st.src.Y={type:b[b.length-1].type,p:b[b.length-1].p,n:40,trim:0.1,method:'width'}}
+  srcUI('X');srcUI('Y');drawPane('Y');
+  $('expr').value='(x+y)^x';for(const i of['mux','vx','muy','vy'])$(i).value='';$('exy').value=exy||'';
+  $('cet').value='int';$('cmom').value='mid';setDep(dep);$('qv').value=1;run('expr');
+}
+function rcPreset(x,y,dep,op,qv){
+  /* tableau examples from the papers listed under Sources */
+  const mk=a=>a.map(([l,h,p])=>({l,h,p}));
+  for(const k of['X','Y'])st.src[k]={...SRC_DEF[k],type:'custom'};srcUI('X');srcUI('Y');
+  setDist('X',mk(x));setDist('Y',mk(y));for(const i of['mux','vx','muy','vy','exy'])$(i).value='';
+  $('cet').value='int';$('cmom').value='mid';$('rlo').value=0.7;$('rhi').value=1;setDep(dep);$('qv').value=qv;run(op);
+}
+function relPreset(half,rho,op){
+  /* Berleant & Zhang, "Bounding the times to failure of 2-component systems", Tables 1 and 3 */
+  const f1=[[0,6,.5],[6,12,.25],[12,18,.125],[18,24,.063],[24,30,.031],[30,100,.031]],f2=[[0,5,.1],[5,8,.1],[8,10,.3],[10,12,.3],[12,20,.1],[20,80,.1]];
+  const mk=a=>a.map(([l,h,p])=>({l,h,p})),sp=D=>half?D.flatMap(d=>[{l:d.l,h:(d.l+d.h)/2,p:d.p/2},{l:(d.l+d.h)/2,h:d.h,p:d.p/2}]):D;
+  for(const k of['X','Y'])st.src[k]={...SRC_DEF[k],type:'custom'};srcUI('X');srcUI('Y');
+  setDist('X',norm(sp(mk(f1))));setDist('Y',norm(sp(mk(f2))));
+  $('mux').value=9.8;$('vx').value=138.192;$('muy').value=13.5;$('vy').value=158.8;$('cet').value='int';$('cmom').value='mid';
+  if(rho==null)setDep('unk');else{setDep('cor');$('rlo').value=rho;$('rhi').value=rho}
+  $('qv').value=10;run(op);
+}
+$('preset').onchange=e=>{const p=PRESETS[e.target.value];if(!p)return;for(const i of['mux','vx','muy','vy','exy','jc'])$(i).value='';$('cet').value='int';$('cmom').value='mid';p()};
+
+/* ---------- state across reloads ---------- */
+const h=self.claude?.hot;
+function save(){h?.snapshot(()=>({X:st.X,Y:st.Y,src:st.src,nsrc:st.nsrc,f:['expr','rlo','rhi','qv','maxn','cmp','cet','cmom','exy','mixw','jc','mux','vx','muy','vy'].reduce((o,i)=>(o[i]=$(i).value,o),{}),dep:document.querySelector('input[name=dep]:checked').value}))}
+document.addEventListener('input',save);
+function start(d){
+  st.src={X:{...SRC_DEF.X},Y:{...SRC_DEF.Y}};
+  if(d&&d.X&&d.X.length){st.src=d.src;for(const [i,v] of Object.entries(d.f||{})){const e=$(i);if(e)e.value=v}setDep(d.dep||'unk');srcUI('X');srcUI('Y');setDist('X',d.X);setDist('Y',d.Y);if(d.nsrc)st.nsrc=d.nsrc}
+  else{srcUI('X');srcUI('Y');setDist('X',discretize(st.src.X));setDist('Y',discretize(st.src.Y))}
+  run('mul');
+}
+h?.ready?h.ready(start):start(h?.data??{});
+new ResizeObserver(()=>{drawPane('X');drawPane('Y');showZ()}).observe(document.querySelector('main'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{drawPane('X');drawPane('Y');showZ()});
+new MutationObserver(()=>{drawPane('X');drawPane('Y');showZ()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+}
+</script>
+</body>
+</html>
